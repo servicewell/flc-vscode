@@ -31,7 +31,7 @@ suite('Converter Test Suite', () => {
 	const activeDataPath = path.join(testPath, 'data/Hl7v2/ADT01-23.hl7');
 	const templateFolder = path.join(testPath, 'templates/Hl7v2');
 	const rootTemplate = 'ADT_A01';
-	const fhirConverterEngine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
+	const fhirConverterEngine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
 	const converter = new Converter(fhirConverterEngine, historyFolder);
 
 	test('Function constructor - should return a converter given a engine and a result folder', async () => {
@@ -41,7 +41,7 @@ suite('Converter Test Suite', () => {
 
 	test('Function convert - should return result file without errors given valid data', async () => {
 		try {
-			const file = converter.convert(activeDataPath);
+			const file = converter.convert(activeDataPath, true, false);
 			assert.strictEqual(file !== undefined, true);
 		} catch (error) {
 			assert.strictEqual(true, false);

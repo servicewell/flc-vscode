@@ -88,11 +88,12 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// Register commands
 	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', () => { throw new Error("Not implemented"); createConverterWorkspaceCommand(); } );
-	registerCommand(context, 'vscode-fhir-liquid-converter.convert', () => convertCommand(false));
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithoutValidation', () => convertCommand(true));
+	registerCommand(context, 'vscode-fhir-liquid-converter.updateTemplateFolder', () => { throw new Error("Not implemented"); updateTemplateFolderCommand()});
+	registerCommand(context, 'vscode-fhir-liquid-converter.convert', () => convertCommand(true, false));
+	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithProfileValidation', () => convertCommand(true, true));
+	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithoutSyntaxValidation', () => convertCommand(false, false));
 	registerCommand(context, 'vscode-fhir-liquid-converter.selectData', selectDataCommand);
 	registerCommand(context, 'vscode-fhir-liquid-converter.selectTemplate', selectTemplateCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.updateTemplateFolder', updateTemplateFolderCommand);
 	registerCommand(context, 'vscode-fhir-liquid-converter.convertFhirToFsh', convertFhirToFshCommand);
 
 	// Extract ORAS binary

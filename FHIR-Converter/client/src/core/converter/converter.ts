@@ -32,8 +32,8 @@ export class Converter {
 		this._resultFolder = resultFolder;
 	}
 
-	async convert(dataFile: string, skipValidation: boolean = false) {
-		const result = this._engine.process(dataFile, skipValidation);
+	async convert(dataFile: string, syntaxValidation: boolean, profileValidation: boolean) {
+		const result = this._engine.process(dataFile, syntaxValidation, profileValidation);
 		await this.clearHistory(result.resultFile);		
 		return result;
 	}

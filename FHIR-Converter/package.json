@@ -37,11 +37,10 @@
 	"aiKey": "AIF-d9b70cd4-b9f9-4d70-929b-a071c400b217",
 	"activationEvents": [
 		"onCommand:vscode-fhir-liquid-converter.convert",
-		"onCommand:vscode-fhir-liquid-converter.convertWithoutValidation",
-		"onCommand:vscode-fhir-liquid-converter.updateTemplateFolder",
+		"onCommand:vscode-fhir-liquid-converter.convertWithProfileValidation",
+		"onCommand:vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
 		"onCommand:vscode-fhir-liquid-converter.selectTemplate",
 		"onCommand:vscode-fhir-liquid-converter.selectData",
-		"onCommand:vscode-fhir-liquid-converter.createConverterWorkspace",
 		"workspaceContains:**/*.liquid"
 	],
 	"main": "./client/out/extension.js",
@@ -55,31 +54,33 @@
 		"commands": [
 			{
 				"command": "vscode-fhir-liquid-converter.convert",
-				"title": "FHIR Liquid Converter: Convert data"
+				"title": "Default"
 			},
 			{
-				"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
-				"title": "FHIR Liquid Converter: Convert data without validation"
+				"command": "vscode-fhir-liquid-converter.convertWithProfileValidation",
+				"title": "With profile validation"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+				"title": "Without syntax validation"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-				"title": "FHIR Liquid Converter: Convert to FSH"
-			},
-			{
-				"command": "vscode-fhir-liquid-converter.updateTemplateFolder",
-				"title": "FHIR Liquid Converter: Update template folder"
+				"title": "FLC: Convert to FSH"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectTemplate",
-				"title": "FHIR Liquid Converter: Select as template (*.liquid)"
+				"title": "FLC: Select as template (*.liquid)"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectData",
-				"title": "FHIR Liquid Converter: Select as data (*.[hl7|ccda|json|xml])"
-			},
+				"title": "FLC: Select as data (*.[hl7|ccda|json|xml])"
+			}
+		],
+		"submenus": [
 			{
-				"command": "vscode-fhir-liquid-converter.createConverterWorkspace",
-				"title": "FHIR Liquid Converter: Create a converter workspace"
+				"id": "vscode-fhir-liquid-converter.converterSubmenu",
+				"label": "FLC: Convert"
 			}
 		],
 		"menus": {
@@ -95,11 +96,7 @@
 			],
 			"explorer/context": [
 				{
-					"command": "vscode-fhir-liquid-converter.convert",
-					"group": "1_converter"
-				},
-				{
-					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"submenu": "vscode-fhir-liquid-converter.converterSubmenu",
 					"group": "1_converter"
 				},
 				{
@@ -120,37 +117,31 @@
 			],
 			"editor/context": [
 				{
-					"command": "vscode-fhir-liquid-converter.convert",
-					"group": "1_converter"
-				},
-				{
-					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"submenu": "vscode-fhir-liquid-converter.converterSubmenu",
 					"group": "1_converter"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
 					"when": "resourceExtname == .json"
-				},
+				}
+			],
+			"vscode-fhir-liquid-converter.converterSubmenu": [
 				{
-					"command": "vscode-fhir-liquid-converter.updateTemplateFolder",
+					"command": "vscode-fhir-liquid-converter.convert",
 					"group": "1_converter"
 				},
 				{
-					"command": "vscode-fhir-liquid-converter.createConverterWorkspace",
+					"command": "vscode-fhir-liquid-converter.convertWithProfileValidation",
+					"group": "1_converter"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
 					"group": "1_converter"
 				}
 			]
 		},
 		"keybindings": [
-			{
-				"command": "vscode-fhir-liquid-converter.updateTemplateFolder",
-				"key": "Ctrl+U"
-			},
-			{
-				"command": "vscode-fhir-liquid-converter.createConverterWorkspace",
-				"key": "Ctrl+W"
-			},
 			{
 				"command": "vscode-fhir-liquid-converter.convert",
 				"key": "Ctrl+R"
@@ -184,6 +175,11 @@
 					"type": "string",
 					"default": "",
 					"description": "The path to the folder the backend is compiled in."
+				},
+				"vscode-fhir-liquid-converter.fhirCacheFolder": {
+					"type": "string",
+					"default": "",
+					"description": "The path to the folder the FHIR cache is saved in. Leave empty to use the default cache."
 				}
 			}
 		}

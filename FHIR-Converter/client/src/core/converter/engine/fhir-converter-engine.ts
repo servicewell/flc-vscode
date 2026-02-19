@@ -27,6 +27,7 @@ import * as engineUtils from '../../common/utils/engine-utils';
 import * as fileUtils from '../../common/utils/file-utils';
 import * as stringUtils from '../../common/utils/string-utils';
 import { IConverterEngine } from './converter-engine';
+import { logChannel } from '../../../extension';
 
 export class FhirConverterEngine implements IConverterEngine {
 	private _engineExecCmd: string;
@@ -34,16 +35,18 @@ export class FhirConverterEngine implements IConverterEngine {
 	private _rootTemplate: string;
 	private _engineFolder: string;
 	private _resultFolder: string;
+	private _fhirCacheFolder: string;
 
-	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, engineFolder: string, engineExecCmd: string = engineConstants.DefaultEngineExecCmd) {
+	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, fhirCacheFolder: string, engineFolder: string, engineExecCmd: string = engineConstants.DefaultEngineExecCmd) {
 		this._templateFolder = templateFolder;
 		this._rootTemplate = rootTemplate;
 		this._resultFolder = resultFolder;
+		this._fhirCacheFolder = fhirCacheFolder;
 		this._engineFolder = engineFolder;
 		this._engineExecCmd = engineExecCmd;
 	}
 
-	process(dataFile: string, skipValidation: boolean) {
+	process(dataFile: string, syntaxValidation: boolean, profileValidation: boolean) {
 		// Check that data file is available 
 		if (!dataFile) {
 			throw new ConversionError(localize('message.needSelectData'));
@@ -61,22 +64,32 @@ export class FhirConverterEngine implements IConverterEngine {
 		const rootTemplate = stringUtils.getRelativePathWithoutExt(this._templateFolder, this._rootTemplate);
 		const paramList = [' convert', 
 			'-d', stringUtils.addQuotes(this._templateFolder), 
-			'-r',  stringUtils.addQuotes(rootTemplate), 
+			'-r', stringUtils.addQuotes(rootTemplate), 
 			'-n', stringUtils.addQuotes(dataFile), 
 			'-f', stringUtils.addQuotes(defaultResultFile), 
 			'-t'];
-			
-		if (skipValidation) {
+		
+		if (profileValidation) {
+			paramList.push('-u', '-k', stringUtils.addQuotes(this._fhirCacheFolder));
+		}
+		if (!syntaxValidation) {
 			paramList.push('-a'); // Add the AllowOutputValidationErrors flag
 		}
 		
 		const cmd =  this._engineExecCmd + paramList.join(' ');
 		try {
-			cp.execSync(cmd, {
-				cwd: this._engineFolder
+			let out = cp.execSync(cmd, {
+				cwd: this._engineFolder,
 			});
 		} catch (err) {
-			throw new ConversionError(err.toString());
+			if (err.status > 0) {
+				// Intended error from engine, log it and try to read the result file for details
+				logChannel.appendLine(err.stderr.toString());
+			}
+			else {
+				// Unexpected error (e.g., engine executable not found), rethrow it
+				throw new ConversionError(err.stderr.toString());
+			}
 		}
 		if (fs.existsSync(defaultResultFile)) {
 			const resultMsg = JSON.parse(fs.readFileSync(defaultResultFile).toString());

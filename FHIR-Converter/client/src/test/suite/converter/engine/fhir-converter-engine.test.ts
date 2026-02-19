@@ -35,7 +35,7 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 	const resultFile = path.join(resultFolder, 'temp.json');
 	const rootTemplate = 'ADT_A01.liquid';
 	const invalidrootTemplate = 'Invalid_template';
-	const hl7v2Engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
+	const hl7v2Engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
 
 	beforeEach(() => {
 		if (fs.existsSync(resultFile)) {
@@ -44,13 +44,13 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 	});
 
 	test('Function constructor - should return a engine', async () => {
-		const engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
+		const engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
 		assert.strictEqual(engine instanceof FhirConverterEngine, true);
 	});
 
 	test('Function process - should return a json object with OK status given data, template and template folder', async () => {
 		assert.strictEqual(false, fs.existsSync(resultFile));
-		hl7v2Engine.process(activeDataPath, false);
+		hl7v2Engine.process(activeDataPath, false, false);
 		assert.strictEqual(true, fs.existsSync(resultFile));
 		const msg = JSON.parse(fs.readFileSync(resultFile).toString());
 		assert.strictEqual('OK', msg.Status);
@@ -59,7 +59,7 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 	
 	test('Function process - should throw an error given invalid data', async () => {
 		try {
-			hl7v2Engine.process(invalidActiveDataPath, false);
+			hl7v2Engine.process(invalidActiveDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -68,8 +68,8 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 	
 	test('Function process - should throw an error given invalid root template', async () => {
 		try {
-			const hl7v2EngineInvalidrootTemplate = new FhirConverterEngine(templateFolder, invalidrootTemplate, resultFolder, DefaultEngineFolder);
-			hl7v2EngineInvalidrootTemplate.process(activeDataPath, false);
+			const hl7v2EngineInvalidrootTemplate = new FhirConverterEngine(templateFolder, invalidrootTemplate, resultFolder, null, DefaultEngineFolder);
+			hl7v2EngineInvalidrootTemplate.process(activeDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -78,8 +78,8 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given invalid template folder', async () => {
 		try {
-			const hl7v2EngineInvalidTemplateFolder = new FhirConverterEngine(invalidTemplateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
-			hl7v2EngineInvalidTemplateFolder.process(activeDataPath, false);
+			const hl7v2EngineInvalidTemplateFolder = new FhirConverterEngine(invalidTemplateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
+			hl7v2EngineInvalidTemplateFolder.process(activeDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -88,7 +88,7 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given undefined data path', async () => {
 		try {
-			hl7v2Engine.process(undefined, false);
+			hl7v2Engine.process(undefined, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -97,7 +97,7 @@ suite('Hl7v2 Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given empty data', async () => {
 		try {
-			hl7v2Engine.process(emptyDataPath, false);
+			hl7v2Engine.process(emptyDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -117,7 +117,7 @@ suite('CCDA Converter Engine Test Suite', () => {
 	const resultFile = path.join(resultFolder, 'temp.json');
 	const rootTemplate = 'CCD.liquid';
 	const invalidrootTemplate = 'Invalid_template';
-	const ccdaEngine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
+	const ccdaEngine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
 
 	beforeEach(() => {
 		if (fs.existsSync(resultFile)) {
@@ -126,13 +126,13 @@ suite('CCDA Converter Engine Test Suite', () => {
 	});
 
 	test('Function constructor - should return a engine', async () => {
-		const engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
+		const engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
 		assert.strictEqual(engine instanceof FhirConverterEngine, true);
 	});
 
 	test('Function process - should return a json object with OK status given data with .ccda, template and template folder', async () => {
 		assert.strictEqual(false, fs.existsSync(resultFile));
-		ccdaEngine.process(activeDataPath, false);
+		ccdaEngine.process(activeDataPath, false, false);
 		assert.strictEqual(true, fs.existsSync(resultFile));
 		const msg = JSON.parse(fs.readFileSync(resultFile).toString());
 		assert.strictEqual('OK', msg.Status);
@@ -140,7 +140,7 @@ suite('CCDA Converter Engine Test Suite', () => {
 	
 	test('Function process - should return a json object with OK status given data with .xml, template and template folder', async () => {
 		assert.strictEqual(false, fs.existsSync(resultFile));
-		ccdaEngine.process(activeDataXmlPath, false);
+		ccdaEngine.process(activeDataXmlPath, false, false);
 		assert.strictEqual(true, fs.existsSync(resultFile));
 		const msg = JSON.parse(fs.readFileSync(resultFile).toString());
 		assert.strictEqual('OK', msg.Status);
@@ -148,7 +148,7 @@ suite('CCDA Converter Engine Test Suite', () => {
 	
 	test('Function process - should throw an error given invalid data', async () => {
 		try {
-			ccdaEngine.process(invalidActiveDataPath, false);
+			ccdaEngine.process(invalidActiveDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -157,8 +157,8 @@ suite('CCDA Converter Engine Test Suite', () => {
 	
 	test('Function process - should throw an error given invalid root template', async () => {
 		try {
-			const ccdaEngineInvalidrootTemplate = new FhirConverterEngine(templateFolder, invalidrootTemplate, resultFolder, DefaultEngineFolder);
-			ccdaEngineInvalidrootTemplate.process(activeDataPath, false);
+			const ccdaEngineInvalidrootTemplate = new FhirConverterEngine(templateFolder, invalidrootTemplate, resultFolder, null, DefaultEngineFolder);
+			ccdaEngineInvalidrootTemplate.process(activeDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -167,8 +167,8 @@ suite('CCDA Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given invalid template folder', async () => {
 		try {
-			const ccdaEngineInvalidTemplateFolder = new FhirConverterEngine(invalidTemplateFolder, rootTemplate, resultFolder, DefaultEngineFolder);
-			ccdaEngineInvalidTemplateFolder.process(activeDataPath, false);
+			const ccdaEngineInvalidTemplateFolder = new FhirConverterEngine(invalidTemplateFolder, rootTemplate, resultFolder, null, DefaultEngineFolder);
+			ccdaEngineInvalidTemplateFolder.process(activeDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -177,7 +177,7 @@ suite('CCDA Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given undefined data path', async () => {
 		try {
-			ccdaEngine.process(undefined, false);
+			ccdaEngine.process(undefined, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
@@ -186,7 +186,7 @@ suite('CCDA Converter Engine Test Suite', () => {
 
 	test('Function process - should throw an error given empty data', async () => {
 		try {
-			ccdaEngine.process(emptyDataPath, false);
+			ccdaEngine.process(emptyDataPath, false, false);
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);

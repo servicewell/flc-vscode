@@ -65,6 +65,8 @@ export class ConverterEngineFactory {
 			throw new ConversionError(localize('message.needSelectTemplate'));
 		}
 
+		const fhirCacheFolder = globals.settingManager.getWorkspaceConfiguration(configurationConstants.fhirCacheFolderKey);
+
 		let engineFolder: string = globals.settingManager.getWorkspaceConfiguration(configurationConstants.EngineFolderPathKey);
 		if (!engineFolder || !fs.existsSync(engineFolder))
 			engineFolder = DefaultEngineFolder;
@@ -75,7 +77,7 @@ export class ConverterEngineFactory {
 		}
 
 		// create the engine
-		let engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, engineFolder);
+		let engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, fhirCacheFolder, engineFolder);
 
 		// create the converter
 		return new Converter(engine, resultFolder);

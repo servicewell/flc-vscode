@@ -29,7 +29,7 @@ import { showDifferentialView } from '../common/editor/show-differential-view';
 import { showResultEditor } from '../common/editor/show-result-editor';
 import * as interaction from '../common/file-dialog/file-dialog-interaction';
 
-export async function convertCommand(skipValidation: boolean = false) {
+export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean) {
 	// Add conversion bar
 	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
 	conversionBar.text = '$(sync~spin) Converting...';
@@ -55,7 +55,7 @@ export async function convertCommand(skipValidation: boolean = false) {
 		const converter = ConverterEngineFactory.getInstance().createConverter();
 
 		// Execute the conversion process
-		const result = await converter.convert(dataFile, skipValidation);
+		const result = await converter.convert(dataFile, syntaxValidation, profileValidation);
 
 		// Add trace info to the template
 		const enableUnusedSegmentsDiagnostic = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableUnusedSegmentsDiagnosticKey);

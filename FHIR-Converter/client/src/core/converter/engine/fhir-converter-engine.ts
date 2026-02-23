@@ -59,7 +59,8 @@ export class FhirConverterEngine implements IConverterEngine {
 		
 		// Call the engine
 		const timestamp = new Date().getTime().toString();
-		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp));
+		const resultType = fileUtils.readJsonFromFile(path.join(this._templateFolder, "metadata.json")).type;
+		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp, resultType));
 		const defaultResultFile = path.join(this._resultFolder, engineConstants.DefaultResultFile);
 		const rootTemplate = stringUtils.getRelativePathWithoutExt(this._templateFolder, this._rootTemplate);
 		const paramList = [' convert', 
@@ -67,6 +68,7 @@ export class FhirConverterEngine implements IConverterEngine {
 			'-r', stringUtils.addQuotes(rootTemplate), 
 			'-n', stringUtils.addQuotes(dataFile), 
 			'-f', stringUtils.addQuotes(defaultResultFile), 
+			'-s', stringUtils.addQuotes(resultType),
 			'-t'];
 		
 		if (profileValidation) {
@@ -100,7 +102,7 @@ export class FhirConverterEngine implements IConverterEngine {
 												.replace(/\\r\\n/g, "\n") // Normalize Windows-style newlines
 												.replace(/\\n/g, "\n")  // Normalize Unix-style newlines
 												.replace(/\\t/g, "\t"); // Unescape tabs if needed
-				fileUtils.writeInvalidJsonToFile(resultFile, unescapedRawOutput); 
+				fileUtils.writeOutputToFile(resultFile, unescapedRawOutput); 
 				return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo, validationErrorMessage: resultMsg.ErrorMessage };
 			}
 			
@@ -110,7 +112,11 @@ export class FhirConverterEngine implements IConverterEngine {
 			}
 			
 			// Success:
-			fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
+			if (resultMsg.RawOutput) {
+				fileUtils.writeOutputToFile(resultFile, resultMsg.RawOutput);
+			} else {
+				fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
+			}
 			return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo };
 		} else {
 			throw new ConversionError(localize('message.noResponseFromEngine'));

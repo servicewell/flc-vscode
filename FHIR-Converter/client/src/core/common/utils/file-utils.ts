@@ -27,10 +27,18 @@ export function writeJsonToFile(filePath: string, msg: object) {
 	return flag;
 }
 
-export function writeInvalidJsonToFile(filePath: string, msg: string) {
+export function writeOutputToFile(filePath: string, msg: string) {
 	const flag = checkCreateFolders(path.dirname(filePath));
 	fs.writeFileSync(filePath, msg);
 	return flag;
+}
+
+export function readJsonFromFile(filePath: string) {
+	if (!fs.existsSync(filePath)) {
+		throw new Error(`File not found: ${filePath}`);
+	}
+	const content = fs.readFileSync(filePath, 'utf-8');
+	return JSON.parse(content);
 }
 
 export function checkCreateFolders(resultFolder: string) {

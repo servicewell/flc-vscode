@@ -31,7 +31,7 @@ suite('String Utils Test Suite', () => {
 		assert.strictEqual(prettyStr, JSON.stringify(msgOk, null, 4));
 	});
 
-	test('Function generatePrettyFolderName - should append the string \'(Templates)\' to the template folder name at the exploerer view', () => {
+	test('Function generatePrettyFolderName - should append the string \'(Templates)\' to the template folder name at the explorer view', () => {
 		const prettyFolderName = stringUtils.generatePrettyFolderName('Hl7v2', '(Templates)');
 		assert.strictEqual(prettyFolderName, 'Hl7v2 (Templates)');
 	});
@@ -79,10 +79,21 @@ suite('String Utils Test Suite', () => {
 	test('Function getResultFileName - should return filename with data filename and template filename', () => {
 		const templateFile = 'ADT_A01.liquid';
 		const dataFile = 'ADT01-23.hl7';
-		assert.strictEqual(stringUtils.getResultFileName(dataFile, templateFile, '1605619149025'), 'ADT01-23+ADT_A01.1605619149025.json');
+		assert.strictEqual(stringUtils.getResultFileName(dataFile, templateFile, '1605619149025', 'json'), 'ADT01-23+ADT_A01.1605619149025.json');
 	});
 
-	test('Function getDiffResultFileName - should return a filename with data filename, template filename adn timestamps', () => {
+	test('Function getResultFileName - should support xml extension', () => {
+		const templateFile = 'ADT_A01.liquid';
+		const dataFile = 'ADT01-23.hl7';
+		assert.strictEqual(stringUtils.getResultFileName(dataFile, templateFile, '1605619149025', 'xml'), 'ADT01-23+ADT_A01.1605619149025.xml');
+	});
+
+	test('Function getResultFileName - should support txt extension', () => {
+		const templateFile = 'ADT_A01.liquid';
+		const dataFile = 'ADT01-23.hl7';
+		assert.strictEqual(stringUtils.getResultFileName(dataFile, templateFile, '1605619149025', 'txt'), 'ADT01-23+ADT_A01.1605619149025.txt');
+	});
+	test('Function getDiffResultFileName - should return a filename with data filename, template filename and timestamps', () => {
 		const file1 = 'ADT01-23+ADT_A01.1605619149025.json';
 		const file2 = 'ADT01-23+ADT_A01.1605619149026.hl7';
 		assert.strictEqual(stringUtils.getDiffResultFileName(file1, file2), 'ADT01-23+ADT_A01 (cmp:1605619149025/1605619149026).json');

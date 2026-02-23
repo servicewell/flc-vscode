@@ -73,10 +73,10 @@ export function addTimestampToFilename(filePath: string, timestamp: string) {
 	return `${getFileNameWithoutExt(filePath)}.${timestamp}${getFileNameExt(filePath)}`;
 }
 
-export function getResultFileName(dataPath: string, templatePath: string, timestamp: string) {
+export function getResultFileName(dataPath: string, templatePath: string, timestamp: string, fileExtension: string) {
 	const dataName = getFileNameWithoutExt(dataPath);
 	const templateName = getFileNameWithoutExt(templatePath);
-	const resultName = `${dataName}+${templateName}.json`;
+	const resultName = `${dataName}+${templateName}.${fileExtension}`;
 	return addTimestampToFilename(resultName, timestamp);
 }
 

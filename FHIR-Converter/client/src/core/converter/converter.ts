@@ -40,7 +40,7 @@ export class Converter {
 
 	getHistory(filePath: string) {
 		const resultName = stringUtils.getFileNameWithoutTwoExt(filePath);
-		const files: string[] = fileUtils.getAllPaths(this._resultFolder, `/**/${resultName}.*.json`);
+		const files: string[] = fileUtils.getAllPaths(this._resultFolder, `/**/${resultName}.*${stringUtils.getFileNameExt(filePath)}`);
 		const sortedFiles = stringUtils.getDescendingSortString(files);
 		return sortedFiles;
 	}

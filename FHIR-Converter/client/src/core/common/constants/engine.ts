@@ -5,6 +5,7 @@
 
 import * as path from 'path';
 
+export const DefaultResultType = 'json';
 export const DefaultResultFile = 'temp.txt';
 export const DefaultEngineExecCmd = 'dotnet Microsoft.Health.Fhir.Liquid.Converter.Tool.dll';
 export const DefaultEngineOrasPackageName = 'oras_osx_amd64.tar.gz';

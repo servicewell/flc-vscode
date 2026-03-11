@@ -4,21 +4,31 @@
  * On Windows, tries bash (Git Bash / WSL), otherwise prints clear instructions.
  */
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const clientDir = path.resolve(__dirname, '../client');
+const clientDir = path.resolve(__dirname, '..');
+const installScript = path.join(clientDir, 'scripts', 'install-engine.sh');
 
-function runBash(bashCmd) {
-	execSync(`${bashCmd} ./install-engine.sh`, { cwd: clientDir, stdio: 'inherit' });
+function runBash(bashExe) {
+    if (!fs.existsSync(installScript)) {
+        throw new Error(`install-engine.sh not found at: ${installScript}`);
+    }
+
+    // Use execFileSync to avoid going through cmd.exe (execSync uses a shell on Windows).
+    execFileSync(bashExe, [installScript], {
+        cwd: clientDir,
+        stdio: 'inherit',
+        windowsHide: true,
+    });
 }
 
 if (os.platform() === 'win32') {
 	const gitBash = 'C:\\Program Files\\Git\\bin\\bash.exe';
 	if (fs.existsSync(gitBash)) {
-		runBash(`"${gitBash}"`);
+		runBash(gitBash);
 	} else {
 		try {
 			// Also works with WSL or any bash on PATH

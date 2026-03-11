@@ -19,7 +19,6 @@ client/.nyc_output/**
 client/coverage/**
 client/install-engine.sh
 client/out/test/**
-client/out/**
 client/src/**
 client/test/**
 test-data

@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-version="0.9.0-preview-build20250328.13"
+version="0.9.0-preview-build20260306.3"
 
 if [ ! -d "engine-tmp" ]; then
     mkdir ./engine-tmp

@@ -30,6 +30,7 @@ import { showResultEditor } from '../common/editor/show-result-editor';
 import * as interaction from '../common/file-dialog/file-dialog-interaction';
 import { logChannel } from '../../extension';
 import * as path from 'path';
+import * as fs from 'fs';
 
 export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean) {
 	// Add conversion bar
@@ -82,7 +83,15 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 		// Obtain the enableDiffView option from the settings.
 		const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
 		if (!enableDiff) {
-			await showResultEditor(vscode.Uri.file(result.resultFile));
+			if (fs.existsSync(result.resultFile)) {
+				await showResultEditor(vscode.Uri.file(result.resultFile));
+			}
+			else {
+				const thirdGroup = vscode.window.tabGroups.all.find(group => group.viewColumn === vscode.ViewColumn.Three);
+				if (thirdGroup) {
+					await vscode.window.tabGroups.close(thirdGroup, true);
+				}
+			}
 		} else {
 			// Get the history
 			const history = converter.getHistory(result.resultFile);

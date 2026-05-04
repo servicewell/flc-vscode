@@ -2,7 +2,7 @@
 	"name": "vscode-fhir-liquid-converter-client",
 	"publisher": "servicewell",
 	"description": "Language client for FHIR Liquid Converter",
-	"version": "1.4.4",
+	"version": "1.4.5",
 	"license": "Apache-2.0",
 	"preview": true,
 	"repository": {

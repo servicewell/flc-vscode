@@ -3,8 +3,8 @@
 	"publisher": "servicewell",
 	"displayName": "FHIR Liquid Converter",
 	"description": "Enables the conversion of legacy formatted health data to FHIR, expanding the use cases for health data and enabling interoperability.",
-	"version": "1.2.0",
-	"license": "MIT",
+	"version": "1.4.4",
+	"license": "Apache-2.0",
 	"preview": true,
 	"homepage": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter",
 	"repository": {
@@ -34,11 +34,11 @@
 		"C-CDA",
 		"Liquid"
 	],
-	"aiKey": "AIF-d9b70cd4-b9f9-4d70-929b-a071c400b217",
 	"activationEvents": [
 		"onCommand:vscode-fhir-liquid-converter.convert",
 		"onCommand:vscode-fhir-liquid-converter.convertWithProfileValidation",
 		"onCommand:vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+		"onCommand:vscode-fhir-liquid-converter.batchConvert",
 		"onCommand:vscode-fhir-liquid-converter.selectTemplate",
 		"onCommand:vscode-fhir-liquid-converter.selectData",
 		"workspaceContains:**/*.liquid"
@@ -63,6 +63,10 @@
 			{
 				"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
 				"title": "Without syntax validation"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.batchConvert",
+				"title": "FLC: Batch convert folder"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
@@ -103,6 +107,11 @@
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
 					"when": "resourceExtname == .json"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.batchConvert",
+					"group": "1_converter",
+					"when": "explorerResourceIsFolder"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.selectTemplate",
@@ -185,15 +194,17 @@
 		}
 	},
 	"scripts": {
-		"vscode:prepublish": "npm run compile",
-		"compile": "tsc -b",
-		"watch": "tsc -b -w",
-		"postinstall": "cd client && npm install && bash ./install-engine.sh && cd ../server && npm install && cd ..",
-		"postinstall_with_git_bash": "cd client && npm install && \"C:\\Program Files\\Git\\bin\\bash.exe\" ./install-engine.sh && cd ../server && npm install && cd ..",
-		"test": "npm run compile && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
+		"vscode:prepublish": "npm run compile && npm run bundle",
+		"compile": "tsc -b --noEmit",
+		"compile:emit": "tsc -b",
+		"watch": "tsc -b -w --noEmit",
+		"postinstall": "cd client && npm install && node scripts/install-engine.js && cd ../server && npm install && cd .. ",
+		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
-		"download-templates_with_git_bash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
-		"package": "npx @vscode/vsce package --baseContentUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\" --baseImagesUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\"",
+		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
+		"bundle": "node ./scripts/bundle.js",
+		"compile-bundle": "npm run compile && npm run bundle",
+		"package": "npm run compile && npm run bundle && npx @vscode/vsce package --baseContentUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\" --baseImagesUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\"",
 		"lint": "tslint --fix client/src/**/*.ts  server/src/**/*.ts"
 	},
 	"devDependencies": {
@@ -202,8 +213,9 @@
 		"@types/node": "14.18.63",
 		"@types/vscode": "1.81.0",
 		"@types/js-yaml": "^4.0.9",
+		"esbuild": "^0.23.0",
 		"@vscode/test-electron": "2.3.2",
-		"@vscode/vsce": "2.24.0",
+		"@vscode/vsce": "3.7.1",
 		"chai": "4.2.0",
 		"chai-as-promised": "7.1.1",
 		"chai-subset": "1.6.0",

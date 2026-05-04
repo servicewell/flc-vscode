@@ -2,8 +2,8 @@
 	"name": "vscode-fhir-liquid-converter-client",
 	"publisher": "servicewell",
 	"description": "Language client for FHIR Liquid Converter",
-	"version": "1.2.0",
-	"license": "MIT",
+	"version": "1.4.4",
+	"license": "Apache-2.0",
 	"preview": true,
 	"repository": {
 	  "type": "git",
@@ -18,10 +18,11 @@
 	  "@types/glob": "7.1.1",
 	  "axios": "0.21.2",
 	  "glob": "7.1.4",
+	  "js-yaml": "^4.1.0",
 	  "vscode-extension-telemetry": "0.1.6",
 	  "vscode-languageclient": "6.1.1",
 	  "vscode-languageserver-protocol": "3.15.3",
-	  "gofsh": "^2.5.1"
+	  "gofsh": "^2.5.2"
 	},
 	"main": "./dist/extension.js",
 	"activationEvents": [

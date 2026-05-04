@@ -23,6 +23,7 @@ import * as path from 'path';
 import * as engineConstants from '../common/constants/engine';
 import { TemplateManagementError } from '../common/errors/template-management-error';
 import * as osUtils from '../common/utils/os-utils';
+import { LinuxPlatformData } from './linux-platform-data';
 import { MacPlatformData } from './mac-platform-data';
 import { IPlatformData } from './platform-data';
 import { WindowsPlatformData } from './windows-platform-data';
@@ -30,13 +31,15 @@ import { WindowsPlatformData } from './windows-platform-data';
 export class PlatformHandler {
 	private static _instance = new PlatformHandler();
 	private platformData: IPlatformData;
-	private supportedOS: Array<string> = ['win32', 'darwin'];
+	private supportedOS: Array<string> = ['win32', 'darwin', 'linux'];
 	
 	private constructor() {
 		if (osUtils.isWindows()) {
 			this.platformData = new WindowsPlatformData();
 		} else if (osUtils.isMac()) {
 			this.platformData = new MacPlatformData();
+		} else if (osUtils.isLinux()) {
+			this.platformData = new LinuxPlatformData();
 		}
 	}
 
@@ -57,7 +60,7 @@ export class PlatformHandler {
 
 	extractOras() {
 		try {
-			if (osUtils.isMac()) {
+			if (osUtils.isMac() || osUtils.isLinux()) {
 				const renameCmd = `mv ${engineConstants.DefaultEngineOrasName} ${this.platformData.orasExecCmd}`;
 				const tarCmd =  `tar -zxvf ${engineConstants.DefaultEngineOrasPackageName}`;
 				const cmd = `${tarCmd}; ${renameCmd}`;

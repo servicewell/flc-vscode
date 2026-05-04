@@ -72,10 +72,10 @@ export class FhirConverterEngine implements IConverterEngine {
 			'-t'];
 		
 		if (profileValidation) {
-			paramList.push('-u', '-k', stringUtils.addQuotes(this._fhirCacheFolder));
+			paramList.push('-u', 'true', '-k', stringUtils.addQuotes(this._fhirCacheFolder));
 		}
 		if (!syntaxValidation) {
-			paramList.push('-a'); // Add the AllowOutputValidationErrors flag
+			paramList.push('-a', 'true'); // Add the AllowOutputValidationErrors flag
 		}
 		
 		const cmd =  this._engineExecCmd + paramList.join(' ');
@@ -85,8 +85,8 @@ export class FhirConverterEngine implements IConverterEngine {
 			});
 		} catch (err) {
 			if (err.status > 0) {
-				// Intended error from engine, log it and try to read the result file for details
-				logChannel.appendLine(err.stderr.toString());
+				// Intended error from engine, such as validation error, return the error message to be shown in the UI
+				return { resultFile: resultFile, traceInfo: undefined, validationErrorMessage: err.stderr.toString() };
 			}
 			else {
 				// Unexpected error (e.g., engine executable not found), rethrow it

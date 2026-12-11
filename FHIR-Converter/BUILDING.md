@@ -26,3 +26,5 @@ The package includes the license and notice files. Review the separate redistrib
 ## Run tests
 
 From `FHIR-Converter`, run `npm run download-templates` to prepare the conversion fixtures, then run `npm test`. On a headless Linux machine, run the tests under Xvfb.
+
+Run `npm run test:ai-assistance` for the installer tests. The VSIX includes the Agent Skills and the [AI Assistance guide](AI-ASSISTANCE.md).

@@ -3,7 +3,7 @@
 	"publisher": "servicewell",
 	"displayName": "FHIR Liquid Converter",
 	"description": "Enables the conversion of legacy formatted health data to FHIR, expanding the use cases for health data and enabling interoperability.",
-	"version": "1.4.5",
+	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
 	"homepage": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter",
@@ -51,7 +51,31 @@
 		"virtualWorkspaces": false
 	},
 	"contributes": {
+		"views": {
+			"explorer": [
+				{
+					"id": "vscode-fhir-liquid-converter.aiAssistance",
+					"name": "AI Assistance"
+				}
+			]
+		},
 		"commands": [
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.installSkills",
+				"title": "FLC AI Assistance: Install Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.updateSkills",
+				"title": "FLC AI Assistance: Update Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.viewSkills",
+				"title": "FLC AI Assistance: View Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.refreshProjectContext",
+				"title": "FLC AI Assistance: Refresh Project Context"
+			},
 			{
 				"command": "vscode-fhir-liquid-converter.convert",
 				"title": "Default"
@@ -202,6 +226,7 @@
 		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
+		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile && npm run bundle",
 		"package": "npm ci && npx --no-install vsce package --baseContentUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\" --baseImagesUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\"",

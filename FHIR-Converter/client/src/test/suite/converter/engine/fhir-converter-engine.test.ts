@@ -20,6 +20,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import { beforeEach } from 'mocha';
+import * as os from 'os';
 import * as path from 'path';
 import { DefaultResultFile } from '../../../../core/common/constants/engine';
 import { FhirConverterEngine } from '../../../../core/converter/engine/fhir-converter-engine';
@@ -194,6 +195,27 @@ suite('CCDA Converter Engine Test Suite', () => {
 			assert.strictEqual(true, false);
 		} catch (error) {
 			assert.strictEqual(true, true);
+		}
+	});
+});
+
+suite('FHIR XML Output', () => {
+	test('writes the XML resource from the Engine result envelope', () => {
+		const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'FLC XML test '));
+		try {
+			const rootTemplate = path.join(workspace, 'Patient mapping.liquid');
+			const dataFile = path.join(workspace, 'sample input.json');
+			fs.writeFileSync(rootTemplate, '{"resourceType":"Patient","id":"xml-synthetic"}');
+			fs.writeFileSync(dataFile, '{}');
+			fs.writeFileSync(path.join(workspace, 'metadata.json'), '{"type":"json","serializationType":"xml"}');
+			const engine = new FhirConverterEngine(workspace, rootTemplate, workspace, null, engineFolder);
+			const result = engine.process(dataFile, true, false);
+			const xml = fs.readFileSync(result.resultFile, 'utf8');
+			assert.strictEqual(path.extname(result.resultFile), '.xml');
+			assert.match(xml, /^<Patient\b/);
+			assert.match(xml, /<id value="xml-synthetic"/);
+		} finally {
+			fs.rmSync(workspace, { recursive: true, force: true });
 		}
 	});
 });

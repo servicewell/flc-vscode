@@ -73,7 +73,10 @@ export class FhirConverterEngine implements IConverterEngine {
 		];
 		
 		if (profileValidation) {
-			paramList.push('-u', 'true', '-k', this._fhirCacheFolder);
+			paramList.push('-u', 'true');
+			if (this._fhirCacheFolder) {
+				paramList.push('-k', this._fhirCacheFolder);
+			}
 		}
 		if (!syntaxValidation) {
 			paramList.push('-a', 'true'); // Add the AllowOutputValidationErrors flag
@@ -115,6 +118,9 @@ export class FhirConverterEngine implements IConverterEngine {
 			// Success:
 			if (resultMsg.RawOutput) {
 				fileUtils.writeOutputToFile(resultFile, resultMsg.RawOutput);
+			} else if (resultType.toLowerCase() === 'xml' && resultMsg.FhirResource?.format === 'xml' &&
+				typeof resultMsg.FhirResource.resource === 'string') {
+				fileUtils.writeOutputToFile(resultFile, resultMsg.FhirResource.resource);
 			} else {
 				fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
 			}

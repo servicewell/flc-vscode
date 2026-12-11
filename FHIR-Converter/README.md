@@ -9,6 +9,10 @@ Work with Liquid templates inside a FHIR Implementation Guide (IG) workspace. Co
 
 Install the VSIX with **Extensions: Install from VSIX…** in the Command Palette. On Linux, use a workspace path without a literal dollar sign until the conversion path handling is fixed.
 
+## AI Assistance
+
+Open the **AI Assistance** view in Explorer to install the FLC Agent Skills for GitHub Copilot, Claude Code and OpenAI Codex. The extension previews changes before writing project-local Skills and instructions. See the [AI Assistance guide](AI-ASSISTANCE.md) for setup, version management and project context.
+
 ## Convert in an IG workspace
 
 1. Open the IG folder in VS Code. Put Liquid templates and their `metadata.json` under `input/flc/templates` and sample inputs under `input/flc/sampledata`. See [the example configuration](flc-config.example.yaml) for project settings.

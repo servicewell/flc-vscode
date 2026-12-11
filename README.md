@@ -2,6 +2,10 @@
 
 FHIR Liquid Converter is a Service Well AB fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter). It converts HL7v2, C-CDA, XML, and JSON with Liquid templates inside a FHIR Implementation Guide (IG) workspace.
 
+## AI Assistance
+
+FLC Developer Studio bundles native Agent Skills for GitHub Copilot, Claude Code and OpenAI Codex. Install and update them from the extension's **AI Assistance** view. See the [AI Assistance guide](FHIR-Converter/AI-ASSISTANCE.md) for install paths and version management.
+
 ## Getting started
 
 1. Install the extension from a VSIX and make the .NET 8 runtime available on your `PATH`.

@@ -2,7 +2,7 @@
 	"name": "vscode-fhir-liquid-converter-server",
 	"publisher": "servicewell",
 	"description": "Language server for FHIR Liquid Converter",
-	"version": "1.4.5",
+	"version": "1.5.0",
 	"license": "MIT",
 	"engines": {
 		"vscode": "^1.81.0",

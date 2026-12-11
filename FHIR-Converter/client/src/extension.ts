@@ -29,6 +29,7 @@ import { createLanguageClient } from './core/language-client/language-client';
 import { PlatformHandler } from './core/platform/platform-handler';
 import { SettingManager } from './core/settings/settings-manager';
 import { Reporter } from './telemetry/telemetry';
+import { registerAiAssistance } from './view/ai-assistance';
 import { registerCommand } from './view/common/commands/register-command';
 import { setStatusBar } from './view/common/status-bar/set-status-bar';
 import { convertCommand } from './view/user-commands/convert';
@@ -41,11 +42,42 @@ import { selectTemplateCommand } from './view/user-commands/select-template';
 
 export const logChannel = vscode.window.createOutputChannel('FHIR Liquid Converter');
 let client: LanguageClient;
+let converterStartup: Promise<void>;
 
 export async function activate(context: vscode.ExtensionContext) {
-
-	console.log('activate() reached in FHIR Liquid Converter');
 	context.subscriptions.push(logChannel);
+	registerAiAssistance(context);
+
+	const startConverter = () => converterStartup ?? (converterStartup = activateConverter(context));
+	const converterCommands = {
+		createConverterWorkspace: () => { throw new Error("Not implemented"); createConverterWorkspaceCommand(); },
+		updateTemplateFolder: () => { throw new Error("Not implemented"); updateTemplateFolderCommand(); },
+		convert: () => convertCommand(true, false),
+		convertWithProfileValidation: () => convertCommand(true, true),
+		convertWithoutSyntaxValidation: () => convertCommand(false, false),
+		batchConvert: batchConvertCommand,
+		selectData: selectDataCommand,
+		selectTemplate: selectTemplateCommand,
+		convertFhirToFsh: convertFhirToFshCommand,
+	};
+	for (const [command, run] of Object.entries(converterCommands)) {
+		registerCommand(context, `vscode-fhir-liquid-converter.${command}`, async (uri: vscode.Uri) => {
+			await startConverter();
+			return run(uri);
+		});
+	}
+
+	context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => {
+		if (document.fileName.endsWith('.liquid') && vscode.workspace.getWorkspaceFolder(document.uri)) {
+			startConverter().catch(error => logChannel.appendLine(String(error)));
+		}
+	}));
+	if ((await vscode.workspace.findFiles('**/*.liquid', '**/{.agents,.claude,.github,node_modules}/**', 1)).length) {
+		await startConverter();
+	}
+}
+
+async function activateConverter(context: vscode.ExtensionContext) {
 	logChannel.appendLine('FHIR Liquid Converter starting up...');
 	// Create telemetry report
 	context.subscriptions.push(new Reporter(context));
@@ -79,24 +111,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// Update template folder visibility
 	updateTemplateFolderToWorkspaceFolder();
-	vscode.workspace.onDidChangeConfiguration(async () => {
+	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(() => {
 		updateTemplateFolderToWorkspaceFolder();
-	});
+	}));
 
 	// Start the client. This will also launch the server
 	client = createLanguageClient(context);
 	client.start();
-
-	// Register commands
-	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', () => { throw new Error("Not implemented"); createConverterWorkspaceCommand(); } );
-	registerCommand(context, 'vscode-fhir-liquid-converter.updateTemplateFolder', () => { throw new Error("Not implemented"); updateTemplateFolderCommand()});
-	registerCommand(context, 'vscode-fhir-liquid-converter.convert', () => convertCommand(true, false));
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithProfileValidation', () => convertCommand(true, true));
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithoutSyntaxValidation', () => convertCommand(false, false));
-	registerCommand(context, 'vscode-fhir-liquid-converter.batchConvert', batchConvertCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.selectData', selectDataCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.selectTemplate', selectTemplateCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertFhirToFsh', convertFhirToFshCommand);
 
 	// Extract ORAS binary
 	PlatformHandler.getInstance().extractOras();

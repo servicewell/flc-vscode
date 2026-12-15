@@ -8,7 +8,7 @@ import * as Mocha from 'mocha';
 import { join } from 'path';
 import './test-hooks';
 
-function setupCoverage() {
+async function setupCoverage() {
 	const NYC = require('nyc');
 	const nyc = new NYC({
 		cwd: join(__dirname, '..', '..', '..'),
@@ -21,14 +21,14 @@ function setupCoverage() {
 		hookRunInThisContext: true,
 	});
 
-	nyc.reset();
+	await nyc.reset();
 	nyc.wrap();
 
 	return nyc;
 }
 
 export async function run(): Promise<void> {
-	const nyc = setupCoverage();
+	const nyc = await setupCoverage();
 
 	const mochaOpts = {
 		timeout: 10 * 1000,

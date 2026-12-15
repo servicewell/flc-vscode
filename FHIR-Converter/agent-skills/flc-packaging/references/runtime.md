@@ -1,24 +1,21 @@
 # Versioned package and API checks
 
-## CLI package round trip
+## FLC CLI 1.0
 
-Run these commands from an isolated test project with a local package store. Check the installed CLI's help first. Recent Service Well builds include the package verbs. The examined CLI uses a SQLite fallback under the current directory when no package-management settings are supplied. Check settings so imports go to a test store.
+Follow the [Engine migration guide](https://github.com/servicewell/flc-engine/blob/a9b1c89780b98cad273bcc53db13e9a21467a5fc/docs/CLI-migration.md). Confirm the package digest and exact map version with the host. Review the selected Library, then use an approved directory containing its metadata, templates and local resources. Reject a missing or ambiguous version. The standard CLI does no import, listing, package resolution or persistence.
 
 ```sh
-MAP='https://example.invalid/fhir/StructureMap/patient|0.1.0'
-flc import-package output/package.tgz -d .flc-test/packages
-flc list-packages
-flc validate-package -n "$MAP"
-flc flc-convert -m "$MAP" -n input/flc/sampledata/patient.json -f flc-generated/patient-package.json --RawOutputOnly true
+flc convert -d input/flc/templates -r patient -n input/flc/sampledata/patient.json -f flc-generated/patient.json --RawOutputOnly true
 ```
 
-Inspect the import result and parsed FHIR output as well as the exit status. The checked package resolver loads templates and `metadata.json` from the Library's extracted folder. The checked extractor selects a single Library for the package, so use one Library per package unless you have tested multi-Library support in your release. Check `validate-package --help` for lookup options by StructureMap or ImplementationGuide canonical.
+Check exit status, parsed output and rejection behavior. Compare against direct conversion of the same synthetic source. Do not execute untrusted packages.
 
 ## FLC Server
 
-A verified Service Well FLC Server contract uses `POST /fhir/StructureMap/$transform` with the canonical and version in URL query parameter `source`. Send the raw source payload with its content type. The synthetic JSON route returned a FHIR JSON resource. Verify paths, supported media types and authentication with the actual deployment before using it. Other products and releases may expose different conversion APIs.
+Check the [Server repository](https://github.com/servicewell/flc-server) and the approved deployment contract. An earlier FLC Server contract uses `POST /fhir/StructureMap/$transform` with the canonical and version in URL query parameter `source`. Send the raw source payload with its content type. The synthetic JSON route returned a FHIR JSON resource. Verify paths, supported media types and authentication with the actual deployment before using it. Other products and releases may expose different conversion APIs.
 
 ```sh
+MAP='https://example.invalid/fhir/StructureMap/patient|0.1.0'
 curl --fail-with-body --url-query "source=$MAP" \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
   --data-binary @input/flc/sampledata/patient.json \

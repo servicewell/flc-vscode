@@ -48,7 +48,7 @@ test('updates owned files and preserves locally edited, unowned and newer Skills
   const root = await workspace(t);
   const skill = (await readBundle(bundled)).find(skill => skill.name === 'flc-liquid');
   const version2 = { ...skill, version: '2.0.0', files: new Map(skill.files) };
-  version2.files.set('SKILL.md', Buffer.from(skill.files.get('SKILL.md').toString().replace('1.0.0', '2.0.0')));
+  version2.files.set('SKILL.md', Buffer.from(skill.files.get('SKILL.md').toString().replace(skill.version, '2.0.0')));
   version2.files.delete('references/engine.md');
   const [github, claude, codex] = assistants.map(assistant => path.join(root, assistant.skills, skill.name));
   await fs.mkdir(claude, { recursive: true });

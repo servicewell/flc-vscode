@@ -4,7 +4,7 @@ description: Implement and test terminology mappings in FLC Liquid using local c
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Map terminology in FLC
@@ -15,4 +15,4 @@ metadata:
 - Service Well builds that register `fhir_terminology_client` can call a supported FHIR GET operation through the configured terminology base. The filter takes the server URL as its input, a relative request string and optional substitution values for `[p0]`, `[p1]`, etc. Substitution is string replacement. Use correctly encoded query parameters and inspect the returned FHIR response, including success, multiple matches and no match. Use an approved test service and synthetic values. Confirm the release actually exposes the filter before depending on it.
 - Use a FHIR ConceptMap for governed semantics and the base IG's external terminology dependency extension when applicable. It records the dependency package, version and resource URI. Check how the target server resolves these artifacts. Declaring a dependency in FSH or YAML alone does not provision its resources.
 
-Sources: [local map lookup](https://github.com/servicewell/FHIR-Liquid-Converter/blob/public/main/src/Microsoft.Health.Fhir.Liquid.Converter/Filters/GeneralFilters.cs), [terminology GET filter](https://github.com/servicewell/FHIR-Liquid-Converter/blob/public/main/src/Microsoft.Health.Fhir.Liquid.Converter/Filters/FhirTerminologyServiceFilters.cs), [base IG extensions](https://github.com/servicewell/flc.fhir.base/tree/main/input/fsh/extensions).
+Sources: [local map lookup](https://github.com/servicewell/flc-engine/blob/public/main/src/Microsoft.Health.Fhir.Liquid.Converter/Filters/GeneralFilters.cs), [terminology GET filter](https://github.com/servicewell/flc-engine/blob/public/main/src/Microsoft.Health.Fhir.Liquid.Converter/Filters/FhirTerminologyServiceFilters.cs), [base IG extensions](https://github.com/servicewell/flc.fhir.base/tree/main/input/fsh/extensions).

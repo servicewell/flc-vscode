@@ -4,7 +4,7 @@ description: Initialize or orient a FHIR Liquid Converter (FLC) transformation p
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Set up an FLC project

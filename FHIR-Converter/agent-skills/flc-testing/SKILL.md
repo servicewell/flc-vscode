@@ -4,7 +4,7 @@ description: Execute FLC transformations with the CLI and check semantic outputs
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Test an FLC mapping
@@ -29,4 +29,4 @@ Without raw-output mode, inspect the CLI's result envelope and status. Check exi
 | Date-only, timestamp, invalid and absent date | FHIR precision and timezone policy match the source contract |
 | Privacy flag where applicable | Sensitive fields remain suppressed according to the agreed rule |
 
-Compare parsed values and cardinalities. After direct conversion, test package resolution with `flc-convert` and the versioned map. Compare the same synthetic input through the deployment's transformation API when available. See `flc-packaging` for package import and API checks.
+Compare parsed values and cardinalities. Require explicit handling for missing clinical evidence. A successful conversion or skipped profile check does not establish semantic correctness. Test exact map resolution in the consuming host. Compare the same synthetic input through the deployment's transformation API when available. See `flc-packaging` for package import and API checks.

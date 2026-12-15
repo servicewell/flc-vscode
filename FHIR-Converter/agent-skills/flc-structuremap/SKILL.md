@@ -4,7 +4,7 @@ description: Author or troubleshoot the FLC StructureMap and Library that bind a
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Bind a mapping to an IG
@@ -16,4 +16,4 @@ metadata:
 
 Copy the attachment extension URL and slice structure from the selected base profile. The FSH example uses project-specific package and Library references. Align those values with your own package and actual generated resources.
 
-Sources: [FLC base IG artifacts](https://github.com/servicewell/flc.fhir.base/tree/main/input/fsh), [package resolver](https://github.com/servicewell/FHIR-Liquid-Converter/tree/public/main/src/FLC.PackageManagement).
+Sources: [FLC base IG artifacts](https://github.com/servicewell/flc.fhir.base/tree/main/input/fsh), [stateless archive helpers](https://github.com/servicewell/flc-engine/tree/public/main/src/FLC.PackageManagement).

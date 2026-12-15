@@ -18,6 +18,8 @@ DEVELOPER_GUIDE_*.md
 client/.nyc_output/**
 client/coverage/**
 client/install-engine.sh
+client/scripts/install-engine.*
+test-data/**
 client/out/test/**
 client/src/**
 client/test/**

@@ -1,6 +1,14 @@
 THIRD-PARTY NOTICES
 FHIR Liquid Converter VS Code extension
 
+Verification build: FLC Engine 7b82ed5ffaa3f74ec64eeb819653216fffa168bc (.NET 10)
+The following MIT packages use the Microsoft runtime license text reproduced below.
+[NuGet] Microsoft.Extensions.Caching.Abstractions 10.0.3
+  Package source: https://api.nuget.org/v3-flatcontainer/microsoft.extensions.caching.abstractions/10.0.3/microsoft.extensions.caching.abstractions.10.0.3.nupkg
+[NuGet] Microsoft.Extensions.Caching.Memory 10.0.3
+  Package source: https://api.nuget.org/v3-flatcontainer/microsoft.extensions.caching.memory/10.0.3/microsoft.extensions.caching.memory.10.0.3.nupkg
+
+Historical development pin and associated notices
 Engine: Servicewell.Fhir.Liquid.Converter.Tool 0.9.0-preview-build20260504.1
 
 This file accompanies the VSIX. The Service Well extension and converter

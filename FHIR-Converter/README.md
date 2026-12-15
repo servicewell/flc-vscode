@@ -5,7 +5,7 @@ Work with Liquid templates inside a FHIR Implementation Guide (IG) workspace. Co
 ## Requirements
 
 - VS Code 1.81 or later.
-- .NET 8 runtime on `PATH` for the bundled conversion engine. Run `dotnet --list-runtimes` from a VS Code terminal and check for `Microsoft.NETCore.App 8.x`.
+- The [verification build](BUILDING.md) requires Microsoft.NETCore.App 10.0.16 or a later 10.0 patch on the extension host. The historical .NET 8 pin is blocked from packaging.
 
 Install the VSIX with **Extensions: Install from VSIX…** in the Command Palette. On Linux, use a workspace path without a literal dollar sign until the conversion path handling is fixed.
 

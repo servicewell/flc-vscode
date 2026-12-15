@@ -229,7 +229,7 @@
 		}
 	},
 	"scripts": {
-		"vscode:prepublish": "node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
+		"vscode:prepublish": "node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
 		"compile": "tsc -b --noEmit",
 		"compile:emit": "tsc -b",
 		"watch": "tsc -b -w --noEmit",
@@ -241,7 +241,8 @@
 		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile:emit && npm run bundle",
-		"package": "npm ci && npx --no-install vsce package --baseContentUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\" --baseImagesUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\"",
+		"audit:runtime": "npm audit --omit=dev && npm audit --prefix client --omit=dev && npm audit --prefix server --omit=dev",
+		"package": "npm run audit:runtime && npm ci && npx --no-install vsce package --baseContentUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\" --baseImagesUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\"",
 		"lint": "tslint --fix client/src/**/*.ts  server/src/**/*.ts"
 	},
 	"devDependencies": {

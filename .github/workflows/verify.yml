@@ -1,0 +1,63 @@
+name: Verify the extension
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: servicewell/flc-engine
+          ref: 7b82ed5ffaa3f74ec64eeb819653216fffa168bc
+          path: approved-engine
+          persist-credentials: false
+      - name: Install locked dependencies without the historical Engine downloader
+        working-directory: FHIR-Converter
+        run: |
+          foreach ($dir in '.', 'client', 'server') { npm ci --prefix $dir --ignore-scripts --no-audit }
+      - name: Test concurrent replacements and conversion commands
+        working-directory: FHIR-Converter
+        run: |
+          npm run test:conversion
+          node --test test/ai-assistance.test.cjs
+      - name: Inspect local VSIX and audited Engine
+        working-directory: FHIR-Converter
+        run: ./scripts/Test-Vsix.ps1 -EngineRoot ../approved-engine -Output "$env:RUNNER_TEMP/flc-review.vsix"
+      - name: Exercise extension host and language server
+        working-directory: FHIR-Converter
+        run: |
+          New-Item -ItemType Directory -Force test-data/templates
+          Copy-Item ../approved-engine/data/Templates/Hl7v2 test-data/templates/Hl7v2 -Recurse
+          Copy-Item ../approved-engine/data/Templates/Ccda test-data/templates/C-CDA -Recurse
+          if ($IsLinux) { xvfb-run -a npm test } else { npm test }
+      - name: Audit production npm dependencies
+        if: success() || failure()
+        working-directory: FHIR-Converter
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
+          foreach ($dir in '.', 'client', 'server') {
+              npm audit --prefix $dir --omit=dev
+              if ($LASTEXITCODE) { $failed += $dir }
+          }
+          if ($failed) { throw "Audit failed for $failed" }

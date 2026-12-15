@@ -18,7 +18,7 @@ The extension bundles six portable Agent Skills. They cover project setup, Liqui
 
 **View Skills** opens the versioned content and references shipped in the VSIX. **Update Skills** previews changes from the currently installed VSIX and can fill missing destinations. Install and update are local operations. The extension adds a small marked block to each native instructions file and preserves its existing text. It keeps existing block text, unrelated skills, and conflicting skill directories. A receipt in each installed skill records its version and file hashes. Changes to managed files, additional files and newer installed versions protect that directory from automated replacement. Review protected directories individually when the version list shows a conflict. The assistant must have native project skills enabled, where its client or organization makes that configurable.
 
-If a document changes during installation, review the conflict before retrying. When another save prevents restoration, the error shows the path to the displaced file under `.flc-stage-*/previous`. Compare both versions and keep the edits you need. Updating existing documents requires a filesystem that supports hard links.
+If a document changes during installation, review the conflict before retrying. When another save prevents restoration, the error shows the path to the displaced file under `.flc-stage-*/previous`. Compare both versions and keep the edits you need. Writing new or updated documents requires a filesystem that supports hard links.
 
 **Refresh Project Context** previews a new `.flc/ai-context.md` snapshot and adds missing links from the instruction files. The snapshot reports conventional paths and points the assistant to the current project configuration. A locally changed snapshot is protected. Commit the reviewed project-local files if your team wants to share the same skills and context.
 
@@ -26,24 +26,22 @@ Discovery paths are documented by [GitHub Copilot for VS Code](https://code.visu
 
 ## Maintain the bundled Skills
 
-Edit `agent-skills/<skill>/SKILL.md` and the relative references that support it. Use [the Agent Skills specification](https://agentskills.io/specification). Increment that skill's `metadata.version` when its content changes. Keep engine-specific commands and functions tied to a tested converter build. The extension's NuGet engine pin, the extension version and each skill version are distinct.
+Propose edits in `skills/<skill>/SKILL.md` and the relevant references in [flc-mcp](https://github.com/servicewell/flc-mcp). Follow the [Agent Skills specification](https://agentskills.io/specification). Increment the affected `metadata.version` there. After review, use the snapshot command above to update `agent-skills` and the lock file together. Engine and Server documentation remain authoritative for their respective commands and APIs.
 
 Before creating a release, run `npm run test:ai-assistance`, build the VSIX and open the archive. Confirm that all six entrypoints and their reference files are present under `extension/agent-skills/`. Repeat the fresh-project assistant test when changing instructions that affect conversion or packaging.
 
-## Verification for 1.5.0
+## FLC for VS Code 1.5.0
 
-- The OLUX reference mapping selected the intended current record from its synthetic input. With a quote and a backslash in the selected name, the original direct interpolation produced invalid JSON. A fresh Codex project used `to_json_string` from the installed Skill and preserved both characters through conversion.
-- Codex CLI 0.174.0 loaded the project-local Skills and authored a synthetic R4 Patient transformation. Four cases covered a quoted name, an empty name, an explicit null and a missing name. JSON and XML preserved the expected identifier and Boolean values. Direct and versioned CLI package results agreed.
-- The FLC Server test used a loopback instance with a fresh SQLite store. It accepted the SUSHI-derived synthetic package, returned HTTP 200 with matching Patient resources for all four inputs, and returned HTTP 400 for an unavailable map version.
-- The VSIX includes the public NuGet engine `0.9.0-preview-build20260504.1`. Its CLI supports absolute or project-relative template roots, JSON and XML output, and versioned IG package commands. Where an older engine is configured, check its CLI help to confirm availability.
-- Copilot and Claude Code installation paths were checked against their documentation. The live assistant test used Codex.
+This candidate bundles `Servicewell.Fhir.Liquid.Converter.Tool` 1.0.0-rc.1 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/a9b1c89780b98cad273bcc53db13e9a21467a5fc/docs/CLI-migration.md) for removed commands.
 
-## Future Contribute Learning workflow
+The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, followed by FHIR to FSH conversion. Keep example inputs synthetic. For a separate local stdio example, see the [FLC MCP Reference Workflow](https://github.com/servicewell/flc-mcp/tree/bce2801accc583caff66cd944e10d3fd8238c58c/examples/ai-assisted-transformation) with repository access. Reading documentation through GitHub MCP or installing Skills does not run transformations.
+
+## Propose a Skill change
 
 1. A developer selects a completed FLC task and asks the assistant to draft a proposal locally.
 2. The proposal identifies the affected Skill and version, the gap or ambiguity, the converter and server versions, the expected behavior, and the synthetic reproduction with commands and results. Include a small suggested diff and references to upstream code or tests. Replace real input, credentials and deployment details before sharing it.
-3. The developer reviews the proposal and chooses whether to submit it to the extension repository. A maintainer reproduces it, reviews the change for release-specific assumptions and portability, and decides whether to merge it.
-4. An accepted change increments the affected Skill version and ships in a reviewed VSIX release. Assistants can draft proposals. Submission, merge and authoritative Skill publication require a human decision.
+3. The developer reviews the proposal and chooses whether to submit it to the flc-mcp repository. A maintainer reproduces it, reviews the change for release-specific assumptions and portability, and decides whether to merge it.
+4. An accepted change increments the affected Skill version in flc-mcp. The VSIX can then adopt the reviewed snapshot. Assistants can draft proposals. Submission, merge and authoritative Skill publication require a human decision.
 
 ## Recover concurrent saves
 

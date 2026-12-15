@@ -331,18 +331,39 @@ export async function applyPlan(root: string, plan: Plan): Promise<void> {
 				await fs.writeFile(target, change.after, { flag: 'wx' });
 			} else {
 				await fs.writeFile(next, change.after, { flag: 'wx', mode: info?.mode });
-				if (!(await projectDocument(root, change.target))?.equals(change.before)) {
+				if (!info?.isFile()) {
 					throw new PathConflict(`Changed since preview: ${change.target}`);
 				}
-				await fs.rename(next, target);
+				// Fail before moving the original on filesystems without hard-link support.
+				await fs.link(next, path.join(stage, 'probe'));
+				// Compare the actual displaced file. A check at the original path races with rename.
+				await fs.rename(target, backup);
+				hasBackup = true;
+				if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
+					throw new PathConflict(`Changed since preview: ${change.target}`);
+				}
+				// A hard link publishes the complete staged file only if the name is still free.
+				await fs.link(next, target);
+				// An editor may still have the displaced file open for writing.
+				if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
+					throw new PathConflict(`Changed during update: ${change.target}`);
+				}
+				hasBackup = false;
 			}
 		} finally {
 			// Keep the backup on disk if another writer prevents restoring it.
 			if (hasBackup) {
-				if (await stat(target)) {
+				try {
+					if (change.kind === 'document') {
+						await fs.link(backup, target);
+					} else if (!await stat(target)) {
+						await fs.rename(backup, target);
+					} else {
+						throw new PathConflict();
+					}
+				} catch {
 					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
-				await fs.rename(backup, target);
 			}
 			await fs.rm(stage, { recursive: true, force: true });
 		}

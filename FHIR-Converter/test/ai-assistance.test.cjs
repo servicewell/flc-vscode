@@ -90,3 +90,65 @@ test('rejects a Skill edited during approval and keeps the editor’s change', a
   await assert.rejects(applyPlan(root, plan), /Changed since preview/);
   assert.match(await fs.readFile(file, 'utf8'), /Local changes/);
 });
+
+test('restores an edit saved at the document rename boundary', async t => {
+  const root = await workspace(t);
+  const target = path.join(root, 'AGENTS.md');
+  await fs.writeFile(target, 'Previewed text');
+  const plan = await makePlan(root, [], 'install');
+  const edit = Buffer.from('Saved during install\r\n');
+  const rename = fs.rename;
+  let injected = false;
+  t.mock.method(fs, 'rename', async (from, to) => {
+    // Intercept the first rename touching the document, before the OS performs it.
+    if (!injected && (from === target || to === target)) {
+      injected = true;
+      await fs.writeFile(target, edit);
+    }
+    return rename(from, to);
+  });
+  await assert.rejects(applyPlan(root, plan), /Changed since preview: AGENTS.md/);
+  assert.ok(injected);
+  assert.deepEqual(await fs.readFile(target), edit);
+  assert.ok(!(await fs.readdir(root)).some(name => name.startsWith('.flc-stage-')));
+});
+
+test('keeps both documents when an editor recreates the destination during publication', async t => {
+  const root = await workspace(t);
+  const target = path.join(root, 'AGENTS.md');
+  await fs.writeFile(target, 'Original');
+  const plan = await makePlan(root, [], 'context');
+  const link = fs.link;
+  t.mock.method(fs, 'link', async (from, to) => {
+    if (to === target && path.basename(from) === 'next') {
+      await fs.writeFile(target, 'Recreated', { flag: 'wx' });
+    }
+    return link(from, to);
+  });
+  await assert.rejects(applyPlan(root, plan), /Changed during update: AGENTS.md.*previous/);
+  assert.equal(await fs.readFile(target, 'utf8'), 'Recreated');
+  const stage = (await fs.readdir(root)).find(name => name.startsWith('.flc-stage-'));
+  assert.equal(await fs.readFile(path.join(root, stage, 'previous'), 'utf8'), 'Original');
+});
+
+test('detects an edit made through an open handle while publishing the new document', async t => {
+  const root = await workspace(t);
+  const target = path.join(root, 'AGENTS.md');
+  await fs.writeFile(target, 'Original');
+  const plan = await makePlan(root, [], 'install');
+  const handle = await fs.open(target, 'a');
+  const link = fs.link;
+  t.mock.method(fs, 'link', async (from, to) => {
+    if (to === target && path.basename(from) === 'next') {
+      await handle.write(' plus edit');
+    }
+    return link(from, to);
+  });
+  try {
+    await assert.rejects(applyPlan(root, plan), /Changed during update: AGENTS.md.*previous/);
+    const stage = (await fs.readdir(root)).find(name => name.startsWith('.flc-stage-'));
+    assert.equal(await fs.readFile(path.join(root, stage, 'previous'), 'utf8'), 'Original plus edit');
+  } finally {
+    await handle.close();
+  }
+});

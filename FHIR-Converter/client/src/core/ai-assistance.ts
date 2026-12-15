@@ -319,6 +319,28 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 	return backups;
 }
 
+// A POSIX directory rename can replace a concurrently created empty directory.
+// Claim every name exclusively and expose the entry point only after its references.
+async function publishSkillTree(source: string, destination: string) {
+	const info = await fs.lstat(source);
+	if (!info.isDirectory()) {
+		throw new PathConflict('Invalid Skill directory');
+	}
+	const entries = await fs.readdir(source, { withFileTypes: true });
+	await fs.mkdir(destination, { mode: info.mode });
+	for (const entry of entries.sort((a, b) => Number(a.name === 'SKILL.md') - Number(b.name === 'SKILL.md'))) {
+		const from = path.join(source, entry.name);
+		const to = path.join(destination, entry.name);
+		if (entry.isDirectory()) {
+			await publishSkillTree(from, to);
+		} else if (entry.isFile()) {
+			await fs.link(from, to);
+		} else {
+			throw new PathConflict(`Linked or invalid file: ${entry.name}`);
+		}
+	}
+}
+
 // Track every retained original, including partial updates.
 async function applyChanges(root: string, plan: Plan, backups: string[]) {
 	for (const change of plan.changes) {
@@ -337,6 +359,10 @@ async function applyChanges(root: string, plan: Plan, backups: string[]) {
 					await fs.mkdir(path.dirname(output), { recursive: true });
 					await fs.writeFile(output, bytes, { flag: 'wx' });
 				}
+				// Check hard-link support before displacing any project files.
+				const probe = path.join(stage, 'probe');
+				await fs.link(path.join(next, 'SKILL.md'), probe);
+				await fs.unlink(probe);
 				if (change.before && info?.isDirectory()) {
 					await fs.rename(target, backup);
 					hasBackup = true;
@@ -346,7 +372,7 @@ async function applyChanges(root: string, plan: Plan, backups: string[]) {
 				} else if (info || change.before || await projectPath(root, change.target)) {
 					throw new PathConflict(`Changed since preview: ${change.target}`);
 				}
-				await fs.rename(next, target);
+				await publishSkillTree(next, target);
 			} else if (!change.before) {
 				// Publish complete bytes in one no-overwrite operation, even for new files.
 				await fs.writeFile(next, change.after, { flag: 'wx' });
@@ -375,6 +401,8 @@ async function applyChanges(root: string, plan: Plan, backups: string[]) {
 					if (change.kind === 'document') {
 						await fs.unlink(next);
 						await fs.unlink(path.join(stage, 'probe'));
+					} else {
+						await fs.rm(next, { recursive: true });
 					}
 					const unchanged = change.kind === 'skill'
 						? sameTree(change.before!, await readTree(backup))
@@ -394,17 +422,19 @@ async function applyChanges(root: string, plan: Plan, backups: string[]) {
 				try {
 					if (change.kind === 'document') {
 						await fs.link(backup, target);
-					} else if (!await stat(target)) {
-						await fs.rename(backup, target);
 					} else {
-						throw new PathConflict();
+						await publishSkillTree(backup, target);
+						// Another writer may still have the original directory open.
+						// Preserve it even if we could restore all known files.
+						await fs.rm(next, { recursive: true });
+						backups.push(path.relative(root, backup));
 					}
 				} catch {
 					backups.push(path.relative(root, backup));
 					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
 			}
-			if (!published) {
+			if (!published && !(hasBackup && change.kind === 'skill')) {
 				await fs.rm(stage, { recursive: true, force: true });
 			}
 		}

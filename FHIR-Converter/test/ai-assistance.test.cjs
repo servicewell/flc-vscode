@@ -168,6 +168,38 @@ test('detects an edit made through an open handle while publishing the new docum
   }
 });
 
+for (const phase of ['publication', 'restoration']) {
+  test('preserves a concurrently recreated empty Skill directory during ' + phase, async t => {
+    const root = await workspace(t);
+    const skill = (await readBundle(bundled))[0];
+    await applyPlan(root, await makePlan(root, [skill], 'install'));
+    const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
+    const target = path.join(root, plan.changes[0].target);
+    const original = await fs.readFile(path.join(target, 'SKILL.md'));
+    const mkdir = fs.mkdir;
+    let competing;
+    let attempts = 0;
+    t.mock.method(fs, 'mkdir', async (folder, options) => {
+      if (folder === target) {
+        attempts++;
+        if (phase === 'restoration' && attempts === 1) throw new Error('injected publish failure');
+        if (!competing) {
+          await mkdir(target);
+          competing = await fs.lstat(target, { bigint: true });
+        }
+      }
+      return mkdir(folder, options);
+    });
+    const error = await applyPlan(root, plan).catch(e => e);
+    assert.ok(error instanceof RecoveryError);
+    assert.match(error.message, /Changed during update/);
+    assert.equal(attempts, 2);
+    assert.equal((await fs.lstat(target, { bigint: true })).ino, competing.ino);
+    assert.deepEqual(await fs.readdir(target), []);
+    assert.deepEqual(await fs.readFile(path.join(root, error.backups[0], 'SKILL.md')), original);
+  });
+}
+
 test('retains the displaced Skill when an open file changes during directory publication', async t => {
   const root = await workspace(t);
   const skill = (await readBundle(bundled)).find(s => s.name === 'flc-liquid');
@@ -179,15 +211,19 @@ test('retains the displaced Skill when an open file changes during directory pub
   const original = await fs.readFile(file, 'utf8');
   let handle;
   const rename = fs.rename;
+  const mkdir = fs.mkdir;
   let previous;
   t.mock.method(fs, 'rename', async (from, to) => {
-    if (to === target && path.basename(from) === 'next') {
-      previous = path.join(path.dirname(from), 'previous');
+    await rename(from, to);
+    if (from === target) previous = to;
+  });
+  t.mock.method(fs, 'mkdir', async (folder, options) => {
+    if (folder === target) {
       // Windows prevents a directory rename with an open child. Open the same inode after displacement.
       handle = await fs.open(path.join(previous, relative), 'a');
       await handle.write(' saved during publish');
     }
-    return rename(from, to);
+    return mkdir(folder, options);
   });
   try {
     await assert.rejects(applyPlan(root, plan), e =>

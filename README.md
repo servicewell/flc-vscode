@@ -1,10 +1,14 @@
-# FHIR Liquid Converter for VS Code
+# FLC for VS Code
 
-FHIR Liquid Converter is a Service Well AB fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter). It converts HL7v2, C-CDA, XML, and JSON with Liquid templates inside a FHIR Implementation Guide (IG) workspace.
+**FLC – Open Source Data Transformation Engine**
+
+Develop and test Liquid transformations in a FHIR Implementation Guide (IG) workspace. FLC for VS Code uses [FLC Engine](https://github.com/servicewell/flc-engine) to convert HL7v2, C-CDA, XML and JSON, with optional FHIR profile validation.
+
+Service Well AB maintains this fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter).
 
 ## AI Assistance
 
-FLC Developer Studio bundles native Agent Skills for GitHub Copilot, Claude Code and OpenAI Codex. Install and update them from the extension's **AI Assistance** view. See the [AI Assistance guide](FHIR-Converter/AI-ASSISTANCE.md) for install paths and version management.
+FLC for VS Code bundles native Agent Skills for GitHub Copilot, Claude Code and OpenAI Codex. Install and update them from the extension's **AI Assistance** view. See the [AI Assistance guide](FHIR-Converter/AI-ASSISTANCE.md) for install paths and version management.
 
 ## Getting started
 
@@ -16,7 +20,7 @@ Use **With profile validation** to validate FHIR R4 output against the profiles 
 
 ## Development
 
-See [Build and package the VSIX](FHIR-Converter/BUILDING.md) to build the extension from source. Use the [issue tracker](https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/issues) to report bugs or discuss changes.
+See [Build and package the VSIX](FHIR-Converter/BUILDING.md) to build the extension from source. Use the [issue tracker](https://github.com/servicewell/flc-vscode/issues) to report bugs or discuss changes.
 
 ## Licenses
 

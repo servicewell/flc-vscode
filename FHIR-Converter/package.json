@@ -46,7 +46,9 @@
 	"main": "./client/out/extension.js",
 	"capabilities": {
 		"untrustedWorkspaces": {
-			"supported": true
+			"supported": "limited",
+			"description": "In Restricted Mode, conversions use only the bundled Engine.",
+			"restrictedConfigurations": ["vscode-fhir-liquid-converter.engineFolderPath"]
 		},
 		"virtualWorkspaces": false
 	},
@@ -226,9 +228,10 @@
 		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
+		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs",
 		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
-		"compile-bundle": "npm run compile && npm run bundle",
+		"compile-bundle": "npm run compile:emit && npm run bundle",
 		"package": "npm ci && npx --no-install vsce package --baseContentUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\" --baseImagesUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\"",
 		"lint": "tslint --fix client/src/**/*.ts  server/src/**/*.ts"
 	},

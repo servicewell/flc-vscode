@@ -6,11 +6,28 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import * as fileUtils from '../../../core/common/utils/file-utils';
 
 suite('File Utils Test Suite', () => {
 	const testPath = path.join(__dirname, '../../../../../test-data');
 	const multiLayerFolder = path.join(testPath, 'result/first-dir/second-dir');
+
+	test('metadata accepts an optional UTF-8 BOM but rejects invalid JSON', () => {
+		const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'FLC metadata '));
+		try {
+			const file = path.join(folder, 'metadata.json');
+			for (const prefix of ['', '\uFEFF']) {
+				fs.writeFileSync(file, prefix + '{"serializationType":"xml"}');
+				assert.strictEqual(fileUtils.readJsonFromFile(file).serializationType, 'xml');
+			}
+			fs.writeFileSync(file, '\uFEFF{');
+			assert.throws(() => fileUtils.readJsonFromFile(file), SyntaxError);
+		} finally {
+			fs.rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
 	const msgOk = {
 		Status: 'OK',
 		FhirResource: {

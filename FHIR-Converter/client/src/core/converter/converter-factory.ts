@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import localize from '../../i18n/localize';
-import { DefaultEngineFolder } from '../common/constants/engine';
+import { resolveEngineFolder } from '../common/utils/engine-utils';
 import * as configurationConstants from '../common/constants/workspace-configuration';
 import * as stateConstants from '../common/constants/workspace-state';
 import { ConfigurationError } from '../common/errors/configuration-error';
@@ -67,14 +67,7 @@ export class ConverterEngineFactory {
 
 		const fhirCacheFolder = globals.settingManager.getWorkspaceConfiguration(configurationConstants.fhirCacheFolderKey);
 
-		let engineFolder: string = globals.settingManager.getWorkspaceConfiguration(configurationConstants.EngineFolderPathKey);
-		if (!engineFolder || !fs.existsSync(engineFolder))
-			engineFolder = DefaultEngineFolder;
-
-		// Check if engine folder exists
-		if (!fs.existsSync(engineFolder)){
-			throw new ConversionError(localize('message.invalidBackendPath', engineFolder))
-		}
+		const engineFolder = resolveEngineFolder();
 
 		// create the engine
 		let engine = new FhirConverterEngine(templateFolder, rootTemplate, resultFolder, fhirCacheFolder, engineFolder);

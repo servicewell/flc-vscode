@@ -36,8 +36,8 @@ if (os.platform() === 'win32') {
 		} catch {
 			console.warn('');
 			console.warn('⚠  Could not run install-engine.sh automatically on Windows.');
-			console.warn('   Install Git for Windows (https://git-scm.com) or WSL, then run:');
-			console.warn('     npm run postinstall:engine');
+			console.warn('   Install Git for Windows (https://git-scm.com) or WSL, then run from the FHIR-Converter directory:');
+			console.warn('     node client/scripts/install-engine.js');
 			console.warn('');
 		}
 	}

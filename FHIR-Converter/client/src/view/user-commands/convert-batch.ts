@@ -15,7 +15,7 @@ import { checkCreateFolders } from '../../core/common/utils/file-utils';
 import { ConversionError } from '../../core/common/errors/conversion-error';
 import { globals } from '../../core/globals';
 import { logChannel } from '../../extension';
-import localize from '../../i18n/localize';
+import { resolveEngineFolder } from '../../core/common/utils/engine-utils';
 
 export async function batchConvertCommand(uri?: vscode.Uri) {
 	logChannel.show(true);
@@ -31,15 +31,7 @@ export async function batchConvertCommand(uri?: vscode.Uri) {
 			throw new ConversionError('Root template is not set or does not exist. Select a template first.');
 		}
 
-		let engineFolder: string = globals.settingManager.getWorkspaceConfiguration(configurationConstants.EngineFolderPathKey);
-		if (!engineFolder || !fs.existsSync(engineFolder))
-			engineFolder = engineConstants.DefaultEngineFolder;
-
-		// Check if engine folder exists
-		if (!fs.existsSync(engineFolder)){
-			throw new ConversionError(localize('message.invalidBackendPath', engineFolder))
-		}
-
+		const engineFolder = resolveEngineFolder();
 		const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
 		const sourceFolder: string | undefined = uri?.fsPath;
 		if (!sourceFolder || !fs.existsSync(sourceFolder)) {

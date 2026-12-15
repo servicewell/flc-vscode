@@ -38,7 +38,7 @@ export function readJsonFromFile(filePath: string) {
 		throw new Error(`File not found: ${filePath}`);
 	}
 	const content = fs.readFileSync(filePath, 'utf-8');
-	return JSON.parse(content);
+	return JSON.parse(content.replace(/^\uFEFF/, ''));
 }
 
 export function checkCreateFolders(resultFolder: string) {

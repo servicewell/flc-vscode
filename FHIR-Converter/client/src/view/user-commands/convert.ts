@@ -32,6 +32,31 @@ import { logChannel } from '../../extension';
 import * as path from 'path';
 import * as fs from 'fs';
 
+// Only replace the output we displayed. Other tabs can share the result column.
+let lastOutput: { result: string; original?: string } | undefined;
+
+async function closePreviousOutput() {
+	const previous = lastOutput;
+	lastOutput = undefined;
+	if (!previous) {
+		return;
+	}
+	const group = vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Three);
+	const tab = group?.tabs.find(({ input, isDirty, isPinned }) => {
+		if (isDirty || isPinned) {
+			return false;
+		}
+		if (previous.original) {
+			return input instanceof vscode.TabInputTextDiff
+				&& input.original.toString() === previous.original && input.modified.toString() === previous.result;
+		}
+		return input instanceof vscode.TabInputText && input.uri.toString() === previous.result;
+	});
+	if (tab) {
+		await vscode.window.tabGroups.close(tab, true);
+	}
+}
+
 export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean) {
 	// Add conversion bar
 	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
@@ -80,35 +105,20 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 			viewColumn: vscode.ViewColumn.Two,
 		});
 		
-		// Obtain the enableDiffView option from the settings.
-		const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
-		if (!enableDiff) {
-			if (fs.existsSync(result.resultFile)) {
-				await showResultEditor(vscode.Uri.file(result.resultFile));
-			}
-			else {
-				const thirdGroup = vscode.window.tabGroups.all.find(group => group.viewColumn === vscode.ViewColumn.Three);
-				if (thirdGroup) {
-					await vscode.window.tabGroups.close(thirdGroup, true);
-				}
-			}
-		} else {
-			// Get the history
-			const history = converter.getHistory(result.resultFile);
-			if (history.length === 1 && path.normalize(history[0]) === path.normalize(result.resultFile)) {
-				// Show result in the editor
-				await showResultEditor(vscode.Uri.file(history[0]));
-			} else if (history.length > 1 && path.normalize(history[0]) === path.normalize(result.resultFile)) {
-				// Show result with the differential view
-				await showDifferentialView(vscode.Uri.file(history[1]), vscode.Uri.file(history[0]));
+		await closePreviousOutput();
+		if (fs.existsSync(result.resultFile)) {
+			const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
+			const history = enableDiff ? converter.getHistory(result.resultFile) : [];
+			const current = vscode.Uri.file(result.resultFile);
+			if (history.length > 1 && path.normalize(history[0]) === path.normalize(result.resultFile)) {
+				const original = vscode.Uri.file(history[1]);
+				await showDifferentialView(original, current);
+				lastOutput = { result: current.toString(), original: original.toString() };
 			} else {
-				const thirdGroup = vscode.window.tabGroups.all.find(group => group.viewColumn === vscode.ViewColumn.Three);
-				if (thirdGroup) {
-					await vscode.window.tabGroups.close(thirdGroup, true);
-				}
+				await showResultEditor(current);
+				lastOutput = { result: current.toString() };
 			}
 		}
-		await vscode.commands.executeCommand('workbench.action.closeOtherEditors');
 
 		if (result.validationErrorMessage) { 
 			logChannel.appendLine(result.validationErrorMessage);

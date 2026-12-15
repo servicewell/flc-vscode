@@ -9,6 +9,6 @@ export async function showResultEditor(resultFilePath: vscode.Uri, viewColumn = 
 	return await vscode.window.showTextDocument(
 	await vscode.workspace.openTextDocument(resultFilePath), {
 		viewColumn: viewColumn,
-		preview: true
+		preview: false
 	});
 }

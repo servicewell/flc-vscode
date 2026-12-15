@@ -28,8 +28,36 @@ import * as unusedSegmentsDiagnostic from '../common/diagnostic/used-segments-di
 import { showDifferentialView } from '../common/editor/show-differential-view';
 import { showResultEditor } from '../common/editor/show-result-editor';
 import * as interaction from '../common/file-dialog/file-dialog-interaction';
+import { logChannel } from '../../extension';
+import * as path from 'path';
+import * as fs from 'fs';
 
-export async function convertCommand(skipValidation: boolean = false) {
+// Only replace the output we displayed. Other tabs can share the result column.
+let lastOutput: { result: string; original?: string } | undefined;
+
+async function closePreviousOutput() {
+	const previous = lastOutput;
+	lastOutput = undefined;
+	if (!previous) {
+		return;
+	}
+	const group = vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Three);
+	const tab = group?.tabs.find(({ input, isDirty, isPinned }) => {
+		if (isDirty || isPinned) {
+			return false;
+		}
+		if (previous.original) {
+			return input instanceof vscode.TabInputTextDiff
+				&& input.original.toString() === previous.original && input.modified.toString() === previous.result;
+		}
+		return input instanceof vscode.TabInputText && input.uri.toString() === previous.result;
+	});
+	if (tab) {
+		await vscode.window.tabGroups.close(tab, true);
+	}
+}
+
+export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean) {
 	// Add conversion bar
 	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
 	conversionBar.text = '$(sync~spin) Converting...';
@@ -55,11 +83,11 @@ export async function convertCommand(skipValidation: boolean = false) {
 		const converter = ConverterEngineFactory.getInstance().createConverter();
 
 		// Execute the conversion process
-		const result = await converter.convert(dataFile, skipValidation);
+		const result = await converter.convert(dataFile, syntaxValidation, profileValidation);
 
 		// Add trace info to the template
 		const enableUnusedSegmentsDiagnostic = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableUnusedSegmentsDiagnosticKey);
-		if (enableUnusedSegmentsDiagnostic) {
+		if (enableUnusedSegmentsDiagnostic && result.traceInfo) {
 			const traceInfo = result.traceInfo;
 			unusedSegmentsDiagnostic.updateDiagnostics(vscode.Uri.file(dataFile), traceInfo['UnusedSegments']);
 		} else {
@@ -77,24 +105,23 @@ export async function convertCommand(skipValidation: boolean = false) {
 			viewColumn: vscode.ViewColumn.Two,
 		});
 		
-		// Obtain the enableDiffView option from the settings.
-		const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
-		if (!enableDiff) {
-			await showResultEditor(vscode.Uri.file(result.resultFile));
-		} else {
-			// Get the history
-			const history = converter.getHistory(result.resultFile);
-			if (history.length === 1) {
-				// Show result in the editor
-				await showResultEditor(vscode.Uri.file(history[0]));
-			} else if (history.length > 1) {
-				// Show result with the differential view
-				await showDifferentialView(vscode.Uri.file(history[1]), vscode.Uri.file(history[0]));
+		await closePreviousOutput();
+		if (fs.existsSync(result.resultFile)) {
+			const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
+			const history = enableDiff ? converter.getHistory(result.resultFile) : [];
+			const current = vscode.Uri.file(result.resultFile);
+			if (history.length > 1 && path.normalize(history[0]) === path.normalize(result.resultFile)) {
+				const original = vscode.Uri.file(history[1]);
+				await showDifferentialView(original, current);
+				lastOutput = { result: current.toString(), original: original.toString() };
+			} else {
+				await showResultEditor(current);
+				lastOutput = { result: current.toString() };
 			}
 		}
-		await vscode.commands.executeCommand('workbench.action.closeOtherEditors');
 
 		if (result.validationErrorMessage) { 
+			logChannel.appendLine(result.validationErrorMessage);
 			vscode.window.showWarningMessage(localize('message.outputValidationErrorFromEngine') + ' ' + result.validationErrorMessage);			
 		}
 	} finally {

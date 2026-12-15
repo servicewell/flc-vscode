@@ -14,7 +14,7 @@ This guide walks you through packaging the extension into a `.vsix` and installi
 
 ## Prerequisites
 
-- Node.js 20+ (npm 10+)
+- Node.js 22+ (npm 10+)
 - Git Bash available at `C:\Program Files\Git\bin\bash.exe` (Windows)
 - Optional: `vsce` globally; otherwise we use `npx @vscode/vsce`
 

@@ -18,5 +18,5 @@
  */
 
 export interface IConverterEngine {
-	process(dataFile: string, skipValidation: boolean): any;
+	process(dataFile: string, syntaxValidation: boolean, profileValidation: boolean): any;
 }

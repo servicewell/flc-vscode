@@ -27,23 +27,24 @@ import * as engineUtils from '../../common/utils/engine-utils';
 import * as fileUtils from '../../common/utils/file-utils';
 import * as stringUtils from '../../common/utils/string-utils';
 import { IConverterEngine } from './converter-engine';
+import { logChannel } from '../../../extension';
 
 export class FhirConverterEngine implements IConverterEngine {
-	private _engineExecCmd: string;
 	private _templateFolder: string;
 	private _rootTemplate: string;
 	private _engineFolder: string;
 	private _resultFolder: string;
+	private _fhirCacheFolder: string;
 
-	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, engineFolder: string, engineExecCmd: string = engineConstants.DefaultEngineExecCmd) {
+	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, fhirCacheFolder: string, engineFolder: string) {
 		this._templateFolder = templateFolder;
 		this._rootTemplate = rootTemplate;
 		this._resultFolder = resultFolder;
+		this._fhirCacheFolder = fhirCacheFolder;
 		this._engineFolder = engineFolder;
-		this._engineExecCmd = engineExecCmd;
 	}
 
-	process(dataFile: string, skipValidation: boolean) {
+	process(dataFile: string, syntaxValidation: boolean, profileValidation: boolean) {
 		// Check that data file is available 
 		if (!dataFile) {
 			throw new ConversionError(localize('message.needSelectData'));
@@ -56,27 +57,49 @@ export class FhirConverterEngine implements IConverterEngine {
 		
 		// Call the engine
 		const timestamp = new Date().getTime().toString();
-		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp));
+		const metadataPath = path.join(this._templateFolder, 'metadata.json');
+		if (!fs.existsSync(metadataPath)) {
+			throw new ConversionError(engineConstants.MissingMetadataMessage);
+		}
+		const resultType = fileUtils.readJsonFromFile(metadataPath).serializationType || engineConstants.DefaultResultType;
+		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp, resultType));
 		const defaultResultFile = path.join(this._resultFolder, engineConstants.DefaultResultFile);
 		const rootTemplate = stringUtils.getRelativePathWithoutExt(this._templateFolder, this._rootTemplate);
-		const paramList = [' convert', 
-			'-d', stringUtils.addQuotes(this._templateFolder), 
-			'-r',  stringUtils.addQuotes(rootTemplate), 
-			'-n', stringUtils.addQuotes(dataFile), 
-			'-f', stringUtils.addQuotes(defaultResultFile), 
-			'-t'];
-			
-		if (skipValidation) {
-			paramList.push('-a'); // Add the AllowOutputValidationErrors flag
+		const paramList = [
+			engineConstants.DefaultEngineAssembly,
+			'convert',
+			'-d', this._templateFolder,
+			'-r', rootTemplate,
+			'-n', dataFile,
+			'-f', defaultResultFile,
+			'-s', resultType,
+			'-t',
+		];
+		
+		if (profileValidation) {
+			paramList.push('-u', 'true');
+			if (this._fhirCacheFolder) {
+				paramList.push('-k', this._fhirCacheFolder);
+			}
+		}
+		if (!syntaxValidation) {
+			paramList.push('-a', 'true'); // Add the AllowOutputValidationErrors flag
 		}
 		
-		const cmd =  this._engineExecCmd + paramList.join(' ');
 		try {
-			cp.execSync(cmd, {
-				cwd: this._engineFolder
+			cp.execFileSync(engineConstants.DefaultEngineExecutable, paramList, {
+				cwd: this._engineFolder,
 			});
 		} catch (err) {
-			throw new ConversionError(err.toString());
+			const message = err.stderr?.toString() || err.message;
+			if (err.status > 0) {
+				// Intended error from engine, such as validation error, return the error message to be shown in the UI
+				return { resultFile: resultFile, traceInfo: undefined, validationErrorMessage: message };
+			}
+			else {
+				// Unexpected error (e.g., engine executable not found), rethrow it
+				throw new ConversionError(message);
+			}
 		}
 		if (fs.existsSync(defaultResultFile)) {
 			const resultMsg = JSON.parse(fs.readFileSync(defaultResultFile).toString());
@@ -87,7 +110,7 @@ export class FhirConverterEngine implements IConverterEngine {
 												.replace(/\\r\\n/g, "\n") // Normalize Windows-style newlines
 												.replace(/\\n/g, "\n")  // Normalize Unix-style newlines
 												.replace(/\\t/g, "\t"); // Unescape tabs if needed
-				fileUtils.writeInvalidJsonToFile(resultFile, unescapedRawOutput); 
+				fileUtils.writeOutputToFile(resultFile, unescapedRawOutput); 
 				return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo, validationErrorMessage: resultMsg.ErrorMessage };
 			}
 			
@@ -97,7 +120,14 @@ export class FhirConverterEngine implements IConverterEngine {
 			}
 			
 			// Success:
-			fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
+			if (resultMsg.RawOutput) {
+				fileUtils.writeOutputToFile(resultFile, resultMsg.RawOutput);
+			} else if (resultType.toLowerCase() === 'xml' && resultMsg.FhirResource?.format === 'xml' &&
+				typeof resultMsg.FhirResource.resource === 'string') {
+				fileUtils.writeOutputToFile(resultFile, resultMsg.FhirResource.resource);
+			} else {
+				fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
+			}
 			return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo };
 		} else {
 			throw new ConversionError(localize('message.noResponseFromEngine'));

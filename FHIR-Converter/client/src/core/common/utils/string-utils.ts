@@ -57,7 +57,8 @@ export function getFileNameWithoutExt(filePath: string): string {
 export function getRelativePathWithoutExt(from: string, to: string): string {
 	const relative = path.relative(from, to);
 	const ext = path.extname(relative);
-	return relative.slice(0, -ext.length);
+	// Normalize to forward slashes for cross-platform compatibility (engine expects forward slashes)
+	return relative.slice(0, -ext.length).replace(/\\/g, '/');
 }
 
 export function getFileNameWithoutTwoExt(resultFilePath: string) {
@@ -73,10 +74,10 @@ export function addTimestampToFilename(filePath: string, timestamp: string) {
 	return `${getFileNameWithoutExt(filePath)}.${timestamp}${getFileNameExt(filePath)}`;
 }
 
-export function getResultFileName(dataPath: string, templatePath: string, timestamp: string) {
+export function getResultFileName(dataPath: string, templatePath: string, timestamp: string, fileExtension: string) {
 	const dataName = getFileNameWithoutExt(dataPath);
 	const templateName = getFileNameWithoutExt(templatePath);
-	const resultName = `${dataName}+${templateName}.json`;
+	const resultName = `${dataName}+${templateName}.${fileExtension}`;
 	return addTimestampToFilename(resultName, timestamp);
 }
 

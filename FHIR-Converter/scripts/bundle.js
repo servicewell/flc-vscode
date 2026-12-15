@@ -16,18 +16,19 @@ async function build() {
 	await esbuild.build({
 		...shared,
 		entryPoints: ['client/src/extension.ts'],
-		outfile: 'dist/extension.js',
+		plugins: [require('./package-loader')],
+		outfile: 'client/out/extension.js',
 	});
 
 	await esbuild.build({
 		...shared,
 		entryPoints: ['server/src/server.ts'],
-		outfile: 'dist/server.js',
+		outfile: 'server/out/server.js',
 	});
 
 	// Ensure sql.js WASM is available at runtime for goFSH/JSON->FSH flow
 	const wasmSrc = path.resolve(__dirname, '../client/node_modules/sql.js/dist/sql-wasm.wasm');
-	const wasmDst = path.resolve(__dirname, '../dist/sql-wasm.wasm');
+	const wasmDst = path.resolve(__dirname, '../client/out/sql-wasm.wasm');
 	fs.copyFileSync(wasmSrc, wasmDst);
 }
 

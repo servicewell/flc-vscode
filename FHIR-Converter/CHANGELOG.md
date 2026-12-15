@@ -1,3 +1,9 @@
+## 1.5.0
+
+- Bundle six versioned FLC Agent Skills for Copilot, Claude Code and Codex.
+- Add the AI Assistance view for previewing and installing Skills, inspecting versions and refreshing project context.
+- Adopt the audited, file-only FLC CLI 1.0.0 for JSON and XML. The extension host requires .NET 10.0.16 or a newer 10.0 patch. Package administration belongs to FLC Server.
+
 ## 1.4.3
 ### Updated
 * FHIR Converter Engine - v5.1.0.

@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 downloadExtractPackage() {
 	url=$1
 	folder=$2

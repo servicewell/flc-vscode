@@ -12,3 +12,7 @@ export function isWindows(): boolean {
 export function isMac(): boolean {
 	return os.platform() === 'darwin';
 }
+
+export function isLinux(): boolean {
+	return os.platform() === 'linux';
+}

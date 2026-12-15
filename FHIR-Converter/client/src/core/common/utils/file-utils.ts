@@ -27,10 +27,18 @@ export function writeJsonToFile(filePath: string, msg: object) {
 	return flag;
 }
 
-export function writeInvalidJsonToFile(filePath: string, msg: string) {
+export function writeOutputToFile(filePath: string, msg: string) {
 	const flag = checkCreateFolders(path.dirname(filePath));
 	fs.writeFileSync(filePath, msg);
 	return flag;
+}
+
+export function readJsonFromFile(filePath: string) {
+	if (!fs.existsSync(filePath)) {
+		throw new Error(`File not found: ${filePath}`);
+	}
+	const content = fs.readFileSync(filePath, 'utf-8');
+	return JSON.parse(content.replace(/^\uFEFF/, ''));
 }
 
 export function checkCreateFolders(resultFolder: string) {
@@ -42,9 +50,9 @@ export function checkCreateFolders(resultFolder: string) {
 }
 
 export function getAllPaths(directory: string, pattern: string): string[] {
-	const searchPattern = directory + pattern;
-	const files: string[] = glob.sync(searchPattern, {}).map(uri => uri.replace(/\\/g, '/'));
-	return files;
+	// Keep the caller's drive letter and treat the directory as a literal path.
+	return glob.sync(pattern.replace(/^\/+/, ''), { cwd: directory, nodir: true })
+		.map(uri => path.join(directory, uri).replace(/\\/g, '/'));
 }
 
 export async function isEmptyDir(dirname) {

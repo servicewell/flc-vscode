@@ -1,0 +1,310 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+// Give one compiled module a scoped host, without changing global Node or VS Code state.
+function load(file, dependencies, logger = console, code) {
+  const filename = path.resolve(__dirname, '..', file);
+  const local = createRequire(filename);
+  const exports = {};
+  vm.runInNewContext(code ?? fs.readFileSync(filename, 'utf8'), {
+    exports, __dirname: path.dirname(filename), console: logger,
+    require: name => dependencies[name] ?? local(name),
+  }, { filename });
+  return exports;
+}
+
+test('Restricted Mode ignores the override, including after trust changes', () => {
+  const workspace = { isTrusted: false };
+  let reads = 0;
+  let configured = 'selected engine';
+  const settingManager = { getWorkspaceConfiguration(key) {
+    assert.equal(key, 'engineFolderPath');
+    reads++;
+    return configured;
+  }};
+  const { resolveEngineFolder } = load('client/out/core/common/utils/engine-utils.js', {
+    vscode: { workspace },
+    '../../../i18n/localize': { default: key => key },
+    '../../globals': { globals: { settingManager } },
+    '../constants/engine': { DefaultEngineFolder: 'bundled' },
+    fs: { existsSync: folder => ['bundled', 'selected engine'].includes(folder) }
+  });
+  assert.equal(resolveEngineFolder(), 'bundled');
+  assert.equal(reads, 0);
+  workspace.isTrusted = true;
+  assert.equal(resolveEngineFolder(), 'selected engine');
+  configured = 'missing';
+  assert.equal(resolveEngineFolder(), 'bundled');
+  workspace.isTrusted = false;
+  assert.equal(resolveEngineFolder(), 'bundled');
+  assert.equal(reads, 2);
+});
+
+test('Windows setup recommends an existing retry command in the extension root', () => {
+  const lines = [];
+  load('client/scripts/install-engine.js', {
+    os: { platform: () => 'win32' },
+    fs: { existsSync: p => p.endsWith('install-engine.sh') },
+    child_process: { execFileSync() { throw new Error('Bash unavailable'); } }
+  }, { warn: line => lines.push(line) });
+  assert.match(lines.join('\n'), /FHIR-Converter directory/);
+  const command = lines.map(l => l.trim()).find(l => l.startsWith('node '));
+  assert.equal(command, 'node client/scripts/install-engine.js');
+  assert.ok(fs.existsSync(path.resolve(__dirname, '..', command.slice(5))));
+});
+
+test('the launch task emits both suite runners before bundling', () => {
+  for (const project of ['client', 'server']) {
+    assert.ok(fs.existsSync(path.resolve(__dirname, '..', project, 'out/test/suite/index.js')));
+  }
+});
+
+for (const diff of [false, true]) {
+  test('failed conversion only clears the previous ' + (diff ? 'diff' : 'result') + ' tab', async () => {
+    class TabInputText { constructor(uri) { this.uri = uri; } }
+    class TabInputTextDiff { constructor(original, modified) { Object.assign(this, { original, modified }); } }
+    const tabs = [{ input: new TabInputText('notes') }, { input: new TabInputTextDiff('other', 'output') }];
+    const closed = [];
+    const window = {
+      tabGroups: { all: [{ viewColumn: 3, tabs }], close: tab => closed.push(tab) },
+      createStatusBarItem: () => ({ show() {}, hide() {} }),
+      showTextDocument() {}, showWarningMessage() {}
+    };
+    let exists = true;
+    const converter = {
+      convert: () => ({ resultFile: 'output', validationErrorMessage: exists ? undefined : 'invalid' }),
+      getHistory: () => ['output', 'original']
+    };
+    const settings = { getWorkspaceState: key => key, getWorkspaceConfiguration: key => key === 'enableDiffView' && diff };
+    const { convertCommand } = load('client/out/view/user-commands/convert.js', {
+      vscode: { window, TabInputText, TabInputTextDiff, Uri: { file: f => f }, ViewColumn: { Three: 3 }, StatusBarAlignment: {} },
+      fs: { existsSync: () => exists },
+      '../../core/globals': { globals: { settingManager: settings } },
+      '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
+      '../../extension': { logChannel: { appendLine() {} } },
+      '../../i18n/localize': { default: key => key },
+      '../common/diagnostic/used-segments-diagnostic': { clearDiagnostics() {} },
+      '../common/file-dialog/file-dialog-interaction': { getUnsavedFiles: () => [], isDirtyFile: () => false },
+      '../common/editor/show-differential-view': { showDifferentialView: (a, b) => tabs.push({ input: new TabInputTextDiff(a, b) }) },
+      '../common/editor/show-result-editor': { showResultEditor: uri => tabs.push({ input: new TabInputText(uri) }) }
+    });
+    await convertCommand(true, true);
+    assert.equal(tabs.length, 3);
+    const output = tabs[2];
+    assert.ok(output.input instanceof (diff ? TabInputTextDiff : TabInputText));
+    tabs.unshift({ ...output, isDirty: true }, { ...output, isPinned: true });
+    exists = false;
+    await convertCommand(true, true);
+    assert.equal(closed.length, 1);
+    assert.equal(closed[0], output);
+  });
+}
+
+test('missing metadata reaches the creation prompt, malformed metadata stays a parse error', async () => {
+  const localize = { default: key => key };
+  const globals = { settingManager: { getWorkspaceState: () => 'templates' } };
+  const prompts = [];
+  const messages = [];
+  const { handle } = load('client/out/view/common/error/error-handler.js', {
+    vscode: { window: { showErrorMessage: message => messages.push(message) } },
+    '../../../core/globals': { globals },
+    '../../../i18n/localize': localize,
+    '../../common/file-dialog/file-dialog-interaction': { askCreateMetadata: (...args) => prompts.push(args) }
+  });
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC recovery '));
+  try {
+    const { FhirConverterEngine } = load('client/out/core/converter/engine/fhir-converter-engine.js', {
+      '../../../i18n/localize': localize, '../../../extension': {}, '../../common/utils/engine-utils': {},
+      child_process: { execFileSync: () => assert.fail('Unexpected Engine invocation') }
+    });
+    const engine = new FhirConverterEngine(dir, path.join(dir, 'test.liquid'), dir, '', dir);
+    const convert = () => engine.process(__filename, true, false);
+    await Promise.resolve().then(convert).catch(handle);
+    assert.deepEqual(prompts, [['error.conversion', 'message.createMetadata', 'templates']]);
+    assert.deepEqual(messages, []);
+    fs.writeFileSync(path.join(dir, 'metadata.json'), '{');
+    assert.throws(convert, SyntaxError);
+    assert.equal(prompts.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The bundle replaces client/out/extension.js. Transpile only the entry point
+// to inject the failing workspace and language server without global hooks.
+function extensionFixture(eager = false, root) {
+  const ts = require('typescript');
+  const source = fs.readFileSync(path.join(__dirname, '../client/src/extension.ts'), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020
+  }}).outputText;
+  const commands = {};
+  const calls = [];
+  const globals = {};
+  const active = new Set();
+  const context = { subscriptions: [], globalStorageUri: { fsPath: __dirname } };
+  const state = { attempts: 0, stops: 0, fail: '', commands, active, globals, calls };
+  const resource = name => {
+    const entry = { name, dispose: () => active.delete(entry) };
+    active.add(entry);
+    return entry;
+  };
+  const ext = load('client/out/extension.js', {
+    vscode: {
+      window: { createOutputChannel: () => ({ appendLine() {} }), showWarningMessage() {} },
+      workspace: {
+        workspaceFolders: root ? [{ uri: { fsPath: root } }] : undefined,
+        findFiles: async () => eager ? ['example.liquid'] : [],
+        onDidOpenTextDocument: () => ({}), onDidChangeConfiguration: listener => {
+          if (state.fail === 'listener') throw new Error('listener failed');
+          state.changeFolder = value => {
+            state.configured = value;
+            return listener({ affectsConfiguration: key => key === 'vscode-fhir-liquid-converter.templateFolder' });
+          };
+          return resource('listener');
+        }
+      }
+    },
+    './core/globals': { globals },
+    './core/settings/settings-manager': { SettingManager: class {
+      constructor() { state.attempts++; }
+      getWorkspaceConfiguration(key) { return key === 'templateFolder' ? state.configured : 'results'; }
+      async updateWorkspaceState(key, value) { state[key] = value; }
+      async updateWorkspaceConfiguration() { if (state.fail === 'config') throw new Error('bad folder'); }
+    }},
+    './core/common/utils/file-utils': { checkCreateFolders() {} },
+    './core/language-client/language-client': { createLanguageClient: () => ({
+      start() {}, async onReady() { if (state.fail === 'server') throw new Error('start failed'); },
+      async stop() { state.stops++; }
+    }) },
+    './telemetry/telemetry': { Reporter: class { constructor() { return resource('reporter'); } } },
+    './view/ai-assistance': { registerAiAssistance() {} },
+    './view/common/commands/register-command': { registerCommand: (_, id, run) => { commands[id.split('.').pop()] = run; } },
+    './view/common/status-bar/set-status-bar': { setStatusBar: () => resource('status') },
+    './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
+    './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
+    './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
+    ...Object.fromEntries(['convert-fhirtofsh',
+      'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
+  }, console, code);
+  return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
+}
+
+test('standalone template roots take precedence and only an empty setting selects the IG folder', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC standalone & test '));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const f = extensionFixture(true, root);
+  f.configured = root;
+  await f.activate();
+  assert.equal(f.templateFolder, root);
+  const ig = path.join(root, 'input/flc/templates');
+  fs.mkdirSync(ig, { recursive: true });
+  const custom = path.join(root, 'my templates');
+  fs.mkdirSync(custom);
+  await f.changeFolder('my templates');
+  assert.equal(f.templateFolder, custom);
+  await f.changeFolder('missing');
+  assert.equal(f.templateFolder, undefined);
+  await f.changeFolder('');
+  assert.equal(f.templateFolder, ig);
+  await f.deactivate();
+});
+
+test('workspace creation works before startup and after configuration or language server failures', async () => {
+  for (const failure of ['', 'config', 'server']) {
+    const f = extensionFixture(Boolean(failure));
+    f.fail = failure;
+    await f.activate();
+    const attempts = failure ? 1 : 0;
+    assert.equal(f.attempts, attempts);
+    await f.commands.createConverterWorkspace();
+    assert.equal(f.attempts, attempts);
+    assert.deepEqual(f.calls, ['create']);
+    f.fail = '';
+    await f.commands.updateTemplateFolder();
+    assert.equal(f.attempts, attempts + 1);
+    assert.deepEqual(f.calls, ['create', 'update']);
+  }
+});
+
+test('result and diff editors preserve unrelated preview tabs', async () => {
+  const opened = [];
+  const vscode = {
+    ViewColumn: { Three: 3 },
+    window: { showTextDocument: (_, options) => opened.push(options) },
+    workspace: { openTextDocument: async uri => uri },
+    commands: { executeCommand: (...args) => opened.push(args.at(-1)) },
+  };
+  const editor = 'client/out/view/common/editor/';
+  const uri = { fsPath: 'result.json' };
+  await load(editor + 'show-result-editor.js', { vscode }).showResultEditor(uri);
+  await load(editor + 'show-differential-view.js', {
+    vscode, '../../../core/common/utils/string-utils': { getDiffResultFileName: () => 'diff' }
+  }).showDifferentialView(uri, uri);
+  assert.deepEqual(opened.map(o => [o.viewColumn, o.preview]), [[3, false], [3, false]]);
+});
+
+test('failed early startup leaves activation and retry available', async () => {
+  const f = extensionFixture(true);
+  f.fail = 'config';
+  await f.activate();
+  assert.equal(f.attempts, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  f.fail = '';
+  await f.commands.convert();
+  assert.equal(f.attempts, 2);
+  assert.deepEqual(f.calls, [[true, false]]);
+});
+
+test('concurrent commands share startup and clean up a failed language client before retry', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  f.fail = 'server';
+  const results = await Promise.allSettled([f.commands.convert(), f.commands.convert()]);
+  assert.deepEqual(results.map(r => r.reason?.message), ['start failed', 'start failed']);
+  assert.equal(f.attempts, 1);
+  assert.equal(f.stops, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  assert.deepEqual(f.calls, []);
+  f.fail = '';
+  await Promise.all([f.commands.convert(), f.commands.convertWithProfileValidation()]);
+  assert.equal(f.attempts, 2);
+  assert.deepEqual(Array.from(f.active, item => item.name).sort(), ['listener', 'reporter', 'status']);
+  await f.deactivate();
+  assert.equal(f.stops, 2);
+});
+
+test('legacy and current conversion commands keep their validation flags', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  const pkg = require('../package.json');
+  for (const command of ['convertWithoutValidation', 'convertWithoutSyntaxValidation', 'convert', 'convertWithProfileValidation']) {
+    const id = 'vscode-fhir-liquid-converter.' + command;
+    assert.ok(pkg.activationEvents.includes('onCommand:' + id), id);
+    assert.ok(pkg.contributes.commands.some(c => c.command === id), id);
+    await f.commands[command]();
+  }
+  assert.deepEqual(f.calls, [[false, false], [false, false], [true, false], [true, true]]);
+  assert.equal(f.attempts, 1);
+});
+
+test('a late failure disposes the status bar and reporter before another command retries', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  f.fail = 'listener';
+  await assert.rejects(f.commands.convert(), /listener failed/);
+  assert.equal(f.stops, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  f.fail = '';
+  await f.commands.convert();
+  assert.equal(f.attempts, 2);
+  assert.equal(f.active.size, 3);
+  assert.deepEqual(f.calls, [[true, false]]);
+});

@@ -17,7 +17,26 @@
  * limitations under the License.
  */
 
+import * as fs from 'fs';
+import * as vscode from 'vscode';
+import { globals } from '../../globals';
+import localize from '../../../i18n/localize';
+import { DefaultEngineFolder } from '../constants/engine';
+import { EngineFolderPathKey } from '../constants/workspace-configuration';
+import { ConversionError } from '../errors/conversion-error';
 import { Status } from '../enum/status';
+
+// Check trust on each invocation, before looking up or probing any configured executable path.
+export function resolveEngineFolder(): string {
+	const configured = vscode.workspace.isTrusted
+		? globals.settingManager.getWorkspaceConfiguration(EngineFolderPathKey)
+		: undefined;
+	const folder = configured && fs.existsSync(configured) ? configured : DefaultEngineFolder;
+	if (!fs.existsSync(folder)) {
+		throw new ConversionError(localize('message.invalidBackendPath', folder));
+	}
+	return folder;
+}
 
 export function checkConversionSuccess(msg: any) {
 	return msg.Status === Status.OK;

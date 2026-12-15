@@ -17,4 +17,7 @@ out
 .nyc_output
 .vscode-test
 **package-lock.json
+!/FHIR-Converter/package-lock.json
+!/FHIR-Converter/client/package-lock.json
+!/FHIR-Converter/server/package-lock.json
 **/tsconfig.tsbuildinfo

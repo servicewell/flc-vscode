@@ -1,0 +1,45 @@
+#Requires -Version 7.4
+# Run in a fresh checkout after installing all three npm lockfiles without lifecycle scripts.
+param([Parameter(Mandatory)] [string] $EngineRoot, [Parameter(Mandatory)] [string] $Output)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$revision = 'ced2e937356904c0599d367f79c98c798be21e3a'
+$engine = (Resolve-Path -LiteralPath $EngineRoot).Path
+if ((git -C $engine rev-parse HEAD) -ne $revision -or (git -C $engine status --porcelain)) {
+    throw "Use a clean Engine checkout at $revision"
+}
+$Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if (Test-Path -LiteralPath $Output) { throw 'Choose a new VSIX path' }
+$tool = 'Microsoft.Health.Fhir.Liquid.Converter.Tool'
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    if (Test-Path client/engine) { throw 'Start without the development Engine pin' }
+    dotnet restore "$engine/src/$tool" --configfile "$engine/nuget.config" -p:NuGetAuditMode=all '-warnaserror:NU1900;NU1901;NU1902;NU1903;NU1904;NU1905'
+    $stage = [IO.Directory]::CreateTempSubdirectory('flc-tool-').FullName
+    dotnet publish "$engine/src/$tool" --no-restore -c Release -o "$stage/publish" -p:UseAppHost=false
+    dotnet pack "$engine/src/$tool" --no-restore -c Release -o $stage
+    $package = "$stage/Servicewell.Fhir.Liquid.Converter.Tool.1.0.0.nupkg"
+    & "$engine/build/Test-RuntimePackage.ps1" -Archive $package -Assets "$engine/src/$tool/obj/project.assets.json" -Prefix tools/net10.0/any/ -Name $tool -Published "$stage/publish"
+    [IO.Compression.ZipFile]::ExtractToDirectory($package, "$stage/unpacked")
+    New-Item -ItemType Directory client/engine | Out-Null
+    Get-ChildItem "$stage/unpacked/tools/net10.0/any" -Exclude DotnetToolSettings.xml | Copy-Item -Destination client/engine -Recurse
+    & "$engine/build/Test-StandardCli.ps1" -PublishDirectory client/engine
+    $base = 'https://github.com/servicewell/flc-vscode/blob/public/main/FHIR-Converter'
+    npx --no-install vsce package --no-dependencies --baseContentUrl $base --baseImagesUrl $base --out $Output
+    & "$engine/build/Test-RuntimePackage.ps1" -Archive $Output -Assets "$engine/src/$tool/obj/project.assets.json" -Prefix extension/client/engine/ -Name $tool -Published "$stage/publish"
+    $zip = [IO.Compression.ZipFile]::OpenRead($Output)
+    try {
+        $skills = @(Get-ChildItem agent-skills -Recurse -File)
+        if ($skills.Count -ne 8) { throw 'Expected six Skills and two references' }
+        $files = $skills + @(Get-Item client/out/extension.js,client/out/sql-wasm.wasm,server/out/server.js,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
+        foreach ($file in $files) {
+            $name = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
+            $stream = $zip.GetEntry("extension/$name").Open()
+            try {
+                if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash $file.FullName).Hash) { throw $name }
+            } finally { $stream.Dispose() }
+        }
+        if ($zip.Entries.FullName -match '^extension/(test-data/|client/scripts/install-engine\.|.*node_modules/|.*\.(tgz|tsbuildinfo)$)') { throw 'Unexpected installer or fixture' }
+    } finally { $zip.Dispose() }
+    Get-FileHash -LiteralPath $Output
+} finally { Pop-Location }

@@ -26,13 +26,15 @@ import * as configurationConstants from './core/common/constants/workspace-confi
 import { checkCreateFolders } from './core/common/utils/file-utils';
 import { globals } from './core/globals';
 import { createLanguageClient } from './core/language-client/language-client';
-import { PlatformHandler } from './core/platform/platform-handler';
 import { SettingManager } from './core/settings/settings-manager';
 import { Reporter } from './telemetry/telemetry';
+import { registerAiAssistance } from './view/ai-assistance';
 import { registerCommand } from './view/common/commands/register-command';
 import { setStatusBar } from './view/common/status-bar/set-status-bar';
 import { convertCommand } from './view/user-commands/convert';
 import { convertFhirToFshCommand } from './view/user-commands/convert-fhirtofsh';
+import { createConverterWorkspaceCommand } from './view/user-commands/create-converter-workspace';
+import { updateTemplateFolderCommand } from './view/user-commands/update-template-folder';
 import { batchConvertCommand } from './view/user-commands/convert-batch';
 import { selectDataCommand } from './view/user-commands/select-data';
 import { selectTemplateCommand } from './view/user-commands/select-template';
@@ -41,18 +43,50 @@ export const logChannel = vscode.window.createOutputChannel('FHIR Liquid Convert
 let client: LanguageClient;
 
 export async function activate(context: vscode.ExtensionContext) {
-
-	console.log('activate() reached in FHIR Liquid Converter');
 	context.subscriptions.push(logChannel);
+	registerAiAssistance(context);
+
+	let converterStartup: Promise<void> | undefined;
+	const startConverter = () => converterStartup ??= activateConverter(context).catch(error => {
+		converterStartup = undefined;
+		throw error;
+	});
+	// Background startup must leave the registered commands available for retry.
+	const startInBackground = () => startConverter().catch(error => logChannel.appendLine(String(error)));
+	const convertWithoutValidation = () => convertCommand(false, false);
+	// Workspace creation must still be available when the current project cannot start.
+	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', createConverterWorkspaceCommand);
+	const converterCommands = {
+		updateTemplateFolder: updateTemplateFolderCommand,
+		convert: () => convertCommand(true, false),
+		convertWithProfileValidation: () => convertCommand(true, true),
+		convertWithoutSyntaxValidation: convertWithoutValidation,
+		convertWithoutValidation,
+		batchConvert: batchConvertCommand,
+		selectData: selectDataCommand,
+		selectTemplate: selectTemplateCommand,
+		convertFhirToFsh: convertFhirToFshCommand,
+	};
+	for (const [command, run] of Object.entries(converterCommands)) {
+		registerCommand(context, `vscode-fhir-liquid-converter.${command}`, async (uri: vscode.Uri) => {
+			await startConverter();
+			return run(uri);
+		});
+	}
+
+	context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => {
+		if (document.fileName.endsWith('.liquid') && vscode.workspace.getWorkspaceFolder(document.uri)) {
+			void startInBackground();
+		}
+	}));
+	if ((await vscode.workspace.findFiles('**/*.liquid', '**/{.agents,.claude,.github,node_modules}/**', 1)).length) {
+		await startInBackground();
+	}
+}
+
+async function activateConverter(context: vscode.ExtensionContext) {
 	logChannel.appendLine('FHIR Liquid Converter starting up...');
-	// Create telemetry report
-	context.subscriptions.push(new Reporter(context));
-
-	// Init setting manager
-	globals.settingManager = new SettingManager(context, configurationConstants.ConfigurationSection);
-
-	// Set status bar
-	setStatusBar();
+	const settings = new SettingManager(context, configurationConstants.ConfigurationSection);
 
 	// Resolve base path for result folder: prefer workspace, fallback to storage or temp
 	const workspacePath =
@@ -62,7 +96,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		require('os').tmpdir();
 
 	// Get result folder from config, or use default 'flc-generated' if none is set
-	let resultFolder: string | undefined = globals.settingManager.getWorkspaceConfiguration(configurationConstants.ResultFolderKey);
+	let resultFolder: string | undefined = settings.getWorkspaceConfiguration(configurationConstants.ResultFolderKey);
 
 	if (!resultFolder) {
 		resultFolder = 'flc-generated'; // default, also matches package.json configuration default
@@ -72,33 +106,36 @@ export async function activate(context: vscode.ExtensionContext) {
 	const resultFolderPath = path.resolve(workspacePath, resultFolder);
 	checkCreateFolders(resultFolderPath);
 
-	// Save resolved folder to workspace state (used by the rest of the extension)
-	await globals.settingManager.updateWorkspaceConfiguration(configurationConstants.ResultFolderKey, resultFolderPath);
+	await settings.updateWorkspaceConfiguration(configurationConstants.ResultFolderKey, resultFolderPath);
 
-	// Update template folder visibility
-	updateTemplateFolderToWorkspaceFolder();
-	vscode.workspace.onDidChangeConfiguration(async () => {
-		updateTemplateFolderToWorkspaceFolder();
-	});
-
-	// Start the client. This will also launch the server
-	client = createLanguageClient(context);
-	client.start();
-
-	// Register commands
-	registerCommand(context, 'vscode-fhir-liquid-converter.convert', () => convertCommand(false));
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertWithoutValidation', () => convertCommand(true));
-	registerCommand(context, 'vscode-fhir-liquid-converter.batchConvert', batchConvertCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.selectData', selectDataCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.selectTemplate', selectTemplateCommand);
-	registerCommand(context, 'vscode-fhir-liquid-converter.convertFhirToFsh', convertFhirToFshCommand);
-
-	// Extract ORAS binary
-	PlatformHandler.getInstance().extractOras();
-
-	setTimeout(() => {
-		logChannel.appendLine('✅ FHIR Liquid Converter is ready.');
-	}, 100);
+	// Publish only a fully initialized client. Keep attempt-local resources out of
+	// context.subscriptions until startup succeeds so a retry cannot duplicate them.
+	const previousSettings = globals.settingManager;
+	const pending = createLanguageClient(context);
+	const resources: vscode.Disposable[] = [];
+	try {
+		pending.start();
+		await pending.onReady();
+		globals.settingManager = settings;
+		resources.push(new Reporter(context));
+		resources.push(setStatusBar());
+		await updateTemplateFolderToWorkspaceFolder();
+		resources.push(vscode.workspace.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration(`${configurationConstants.ConfigurationSection}.${configurationConstants.TemplateFolderKey}`)) {
+				return updateTemplateFolderToWorkspaceFolder();
+			}
+		}));
+		context.subscriptions.push(...resources);
+		client = pending;
+	} catch (error) {
+		globals.settingManager = previousSettings;
+		for (const resource of resources.reverse()) {
+			resource.dispose();
+		}
+		await pending.stop().catch(stopError => logChannel.appendLine(String(stopError)));
+		throw error;
+	}
+	logChannel.appendLine('✅ FHIR Liquid Converter is ready.');
 }
 
 
@@ -111,12 +148,16 @@ export function deactivate(context: vscode.ExtensionContext): Thenable<void> | u
 }
 
 function updateTemplateFolderToWorkspaceFolder() {
-	const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
-	const templateFolder: string | undefined = workspacePath ? path.join(workspacePath, 'input/flc/templates') : undefined;
-	if (templateFolder && fs.existsSync(templateFolder)) {
-		globals.settingManager.updateWorkspaceState(configurationConstants.TemplateFolderKey, templateFolder);
-	} else {
-		logChannel.appendLine('No valid template folder found at input/flc/templates. Skipping template folder setup.');
-		vscode.window.showWarningMessage('FHIR Liquid Converter: Could not find template folder at input/flc/templates. Some features may not work.');
+	const workspacePath = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+	const key = configurationConstants.TemplateFolderKey;
+	const configured: string = globals.settingManager.getWorkspaceConfiguration(key);
+	const folder = configured || 'input/flc/templates';
+	const templateFolder = path.isAbsolute(folder) ? folder : workspacePath && path.resolve(workspacePath, folder);
+	if (!templateFolder || !fs.statSync(templateFolder, { throwIfNoEntry: false })?.isDirectory()) {
+		const message = `FHIR Liquid Converter: Could not find template folder at ${templateFolder || folder}.`;
+		logChannel.appendLine(message);
+		vscode.window.showWarningMessage(message);
+		return globals.settingManager.updateWorkspaceState(key, undefined);
 	}
+	return globals.settingManager.updateWorkspaceState(key, templateFolder);
 }

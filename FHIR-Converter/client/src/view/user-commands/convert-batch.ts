@@ -15,6 +15,7 @@ import { checkCreateFolders } from '../../core/common/utils/file-utils';
 import { ConversionError } from '../../core/common/errors/conversion-error';
 import { globals } from '../../core/globals';
 import { logChannel } from '../../extension';
+import { resolveEngineFolder } from '../../core/common/utils/engine-utils';
 
 export async function batchConvertCommand(uri?: vscode.Uri) {
 	logChannel.show(true);
@@ -30,6 +31,7 @@ export async function batchConvertCommand(uri?: vscode.Uri) {
 			throw new ConversionError('Root template is not set or does not exist. Select a template first.');
 		}
 
+		const engineFolder = resolveEngineFolder();
 		const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
 		const sourceFolder: string | undefined = uri?.fsPath;
 		if (!sourceFolder || !fs.existsSync(sourceFolder)) {
@@ -41,18 +43,20 @@ export async function batchConvertCommand(uri?: vscode.Uri) {
 
 		const rootTemplateName = stringUtils.getRelativePathWithoutExt(templateFolder, rootTemplate);
 		const cmdParts = [
+			engineConstants.DefaultEngineAssembly,
 			'convert',
-			'-d', stringUtils.addQuotes(templateFolder),
-			'-r', stringUtils.addQuotes(rootTemplateName),
-			'-i', stringUtils.addQuotes(sourceFolder),
-			'-o', stringUtils.addQuotes(targetFolder),
-			'-t'
+			'-d', templateFolder,
+			'-r', rootTemplateName,
+			'-i', sourceFolder,
+			'-o', targetFolder,
+			'-t',
 		];
 
-		const cmd = `${engineConstants.DefaultEngineExecCmd} ${cmdParts.join(' ')}`;
-		logChannel.appendLine(`Running batch convert: ${cmd}`);
-
-		cp.execSync(cmd, { cwd: engineConstants.DefaultEngineFolder, stdio: 'inherit' });
+		logChannel.appendLine('Running batch convert: ' + engineConstants.DefaultEngineExecutable + ' ' + JSON.stringify(cmdParts));
+		cp.execFileSync(engineConstants.DefaultEngineExecutable, cmdParts, {
+			cwd: engineFolder, 
+			stdio: 'inherit' 
+		});
 
 		await normalizeOutputFiles(targetFolder);
 		const sourceTag = path.relative(workspacePath, sourceFolder) || path.basename(sourceFolder);

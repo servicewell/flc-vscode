@@ -23,6 +23,7 @@ export const enableDiffViewKey = 'enableDiffView';
 export const enableUnusedSegmentsDiagnosticKey = 'enableUnusedSegmentsDiagnostic';
 export const TemplateFolderKey = 'templateFolder';
 export const ResultFolderKey = 'resultFolder';
+export const fhirCacheFolderKey = 'fhirCacheFolder';
 export const EngineFolderPathKey = 'engineFolderPath';
 export const ConverterTypeKey = 'converterType';
 export const DefaultResultFolderName = 'fhirConverterResult';

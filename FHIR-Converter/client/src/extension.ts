@@ -119,8 +119,12 @@ async function activateConverter(context: vscode.ExtensionContext) {
 		globals.settingManager = settings;
 		resources.push(new Reporter(context));
 		resources.push(setStatusBar());
-		updateTemplateFolderToWorkspaceFolder();
-		resources.push(vscode.workspace.onDidChangeConfiguration(updateTemplateFolderToWorkspaceFolder));
+		await updateTemplateFolderToWorkspaceFolder();
+		resources.push(vscode.workspace.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration(`${configurationConstants.ConfigurationSection}.${configurationConstants.TemplateFolderKey}`)) {
+				return updateTemplateFolderToWorkspaceFolder();
+			}
+		}));
 		context.subscriptions.push(...resources);
 		client = pending;
 	} catch (error) {
@@ -144,12 +148,16 @@ export function deactivate(context: vscode.ExtensionContext): Thenable<void> | u
 }
 
 function updateTemplateFolderToWorkspaceFolder() {
-	const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
-	const templateFolder: string | undefined = workspacePath ? path.join(workspacePath, 'input/flc/templates') : undefined;
-	if (templateFolder && fs.existsSync(templateFolder)) {
-		globals.settingManager.updateWorkspaceState(configurationConstants.TemplateFolderKey, templateFolder);
-	} else {
-		logChannel.appendLine('No valid template folder found at input/flc/templates. Skipping template folder setup.');
-		vscode.window.showWarningMessage('FHIR Liquid Converter: Could not find template folder at input/flc/templates. Some features may not work.');
+	const workspacePath = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+	const key = configurationConstants.TemplateFolderKey;
+	const configured: string = globals.settingManager.getWorkspaceConfiguration(key);
+	const folder = configured || 'input/flc/templates';
+	const templateFolder = path.isAbsolute(folder) ? folder : workspacePath && path.resolve(workspacePath, folder);
+	if (!templateFolder || !fs.statSync(templateFolder, { throwIfNoEntry: false })?.isDirectory()) {
+		const message = `FHIR Liquid Converter: Could not find template folder at ${templateFolder || folder}.`;
+		logChannel.appendLine(message);
+		vscode.window.showWarningMessage(message);
+		return globals.settingManager.updateWorkspaceState(key, undefined);
 	}
+	return globals.settingManager.updateWorkspaceState(key, templateFolder);
 }

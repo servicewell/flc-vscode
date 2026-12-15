@@ -12,7 +12,13 @@ exports.run = async () => {
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
     const run = (name, file) => vscode.commands.executeCommand('vscode-fhir-liquid-converter.' + name,
         file && vscode.Uri.file(path.join(root, file)));
-    await run('selectTemplate', 'input/flc/templates/patient.liquid');
+    const standalone = fs.existsSync(path.join(root, 'patient.liquid'));
+    if (standalone) {
+        const configured = vscode.workspace.getConfiguration('vscode-fhir-liquid-converter').get('templateFolder');
+        assert.equal(path.relative(root, configured), '');
+        assert.ok(!fs.existsSync(path.join(root, 'input')));
+    }
+    await run('selectTemplate', standalone ? 'patient.liquid' : 'input/flc/templates/patient.liquid');
     await run('selectData', 'sample.json');
     await run('convert');
     const out = path.join(root, 'flc-generated');
@@ -20,7 +26,7 @@ exports.run = async () => {
     assert.equal(files.length, 1, 'Expected one new conversion result');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, files[0]), 'utf8')),
         { resourceType: 'Patient', id: 'synthetic', active: false });
-    console.log('PASS packaged activation and synthetic conversion');
+    console.log('PASS packaged activation and synthetic conversion', standalone ? 'standalone' : 'IG');
     const result = await vscode.workspace.openTextDocument(path.join(out, files[0]));
     await vscode.window.showTextDocument(result);
     await run('convertFhirToFsh');

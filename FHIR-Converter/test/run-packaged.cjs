@@ -6,8 +6,16 @@ const path = require('node:path');
 const temp = process.platform === 'darwin' ? (process.env.RUNNER_TEMP || '/tmp') : os.tmpdir();
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(temp, 'flc-')));
 const workspace = path.join(dir, 'Synthetic & test');
-const templates = path.join(workspace, 'input/flc/templates');
+const standalone = process.argv.includes('--standalone');
+const templates = standalone ? workspace : path.join(workspace, 'input/flc/templates');
+const project = standalone ? path.join(dir, 'standalone.code-workspace') : workspace;
 fs.mkdirSync(templates, { recursive: true });
+if (standalone) {
+    fs.writeFileSync(project, JSON.stringify({
+        folders: [{ path: templates }],
+        settings: { 'vscode-fhir-liquid-converter.templateFolder': templates },
+    }));
+}
 fs.writeFileSync(path.join(templates, 'metadata.json'), '{"type":"json"}');
 fs.writeFileSync(path.join(templates, 'patient.liquid'), '{"resourceType":"Patient","id":"{{ msg.key }}","active":false}');
 fs.writeFileSync(path.join(workspace, 'sample.json'), '{"key":"synthetic"}');
@@ -19,6 +27,6 @@ runTests({
         ? {} : { HOME: dir, USERPROFILE: dir },
     extensionDevelopmentPath: path.resolve(process.argv[2]),
     extensionTestsPath: require.resolve('./packaged.cjs'),
-    launchArgs: [workspace, '--disable-extensions', '--disable-user-env-probe', '--disable-telemetry',
+    launchArgs: [project, '--disable-extensions', '--disable-user-env-probe', '--disable-telemetry',
         '--user-data-dir=' + path.join(dir, 'profile'), '--extensions-dir=' + path.join(dir, 'extensions')],
 }).catch(error => { console.error(error); process.exitCode = 1; });

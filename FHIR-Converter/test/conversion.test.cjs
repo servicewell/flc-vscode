@@ -136,7 +136,7 @@ test('missing metadata reaches the creation prompt, malformed metadata stays a p
 
 // The bundle replaces client/out/extension.js. Transpile only the entry point
 // to inject the failing workspace and language server without global hooks.
-function extensionFixture(eager = false) {
+function extensionFixture(eager = false, root) {
   const ts = require('typescript');
   const source = fs.readFileSync(path.join(__dirname, '../client/src/extension.ts'), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: {
@@ -157,9 +157,14 @@ function extensionFixture(eager = false) {
     vscode: {
       window: { createOutputChannel: () => ({ appendLine() {} }), showWarningMessage() {} },
       workspace: {
+        workspaceFolders: root ? [{ uri: { fsPath: root } }] : undefined,
         findFiles: async () => eager ? ['example.liquid'] : [],
-        onDidOpenTextDocument: () => ({}), onDidChangeConfiguration: () => {
+        onDidOpenTextDocument: () => ({}), onDidChangeConfiguration: listener => {
           if (state.fail === 'listener') throw new Error('listener failed');
+          state.changeFolder = value => {
+            state.configured = value;
+            return listener({ affectsConfiguration: key => key === 'vscode-fhir-liquid-converter.templateFolder' });
+          };
           return resource('listener');
         }
       }
@@ -167,7 +172,8 @@ function extensionFixture(eager = false) {
     './core/globals': { globals },
     './core/settings/settings-manager': { SettingManager: class {
       constructor() { state.attempts++; }
-      getWorkspaceConfiguration() { return 'results'; }
+      getWorkspaceConfiguration(key) { return key === 'templateFolder' ? state.configured : 'results'; }
+      async updateWorkspaceState(key, value) { state[key] = value; }
       async updateWorkspaceConfiguration() { if (state.fail === 'config') throw new Error('bad folder'); }
     }},
     './core/common/utils/file-utils': { checkCreateFolders() {} },
@@ -187,6 +193,26 @@ function extensionFixture(eager = false) {
   }, console, code);
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
 }
+
+test('standalone template roots take precedence and only an empty setting selects the IG folder', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC standalone & test '));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const f = extensionFixture(true, root);
+  f.configured = root;
+  await f.activate();
+  assert.equal(f.templateFolder, root);
+  const ig = path.join(root, 'input/flc/templates');
+  fs.mkdirSync(ig, { recursive: true });
+  const custom = path.join(root, 'my templates');
+  fs.mkdirSync(custom);
+  await f.changeFolder('my templates');
+  assert.equal(f.templateFolder, custom);
+  await f.changeFolder('missing');
+  assert.equal(f.templateFolder, undefined);
+  await f.changeFolder('');
+  assert.equal(f.templateFolder, ig);
+  await f.deactivate();
+});
 
 test('workspace creation works before startup and after configuration or language server failures', async () => {
   for (const failure of ['', 'config', 'server']) {

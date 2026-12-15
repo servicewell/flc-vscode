@@ -6,7 +6,7 @@ const notices = new Set(
     fs.readFileSync(path.join(project, 'THIRD-PARTY-NOTICES.txt'), 'utf8').split(/\r?\n/),
 );
 const required = new Set();
-const supplement = ['FLC for VS Code 1.5.0', 'Engine: Servicewell.Fhir.Liquid.Converter.Tool 1.0.0-rc.1',
+const supplement = ['FLC for VS Code 1.5.0', 'Engine: Servicewell.Fhir.Liquid.Converter.Tool 1.0.0',
     'Use the accompanying historical notices for unchanged components. The file-only tool excludes SQL, Azure and ORAS.'];
 const covered = new Set(notices);
 

@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { applyPlan, assistants, contextPath, makePlan, readBundle, Skill, skillStatus } from '../core/ai-assistance';
+import { applyPlan, assistants, contextPath, makePlan, readBundle, RecoveryError, Skill, skillStatus } from '../core/ai-assistance';
 
 const viewId = 'vscode-fhir-liquid-converter.aiAssistance';
 const commands = [
@@ -58,6 +58,16 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 			refresh.fire();
 		}
 	}), vscode.workspace.onDidChangeWorkspaceFolders(() => refresh.fire()));
+
+	async function showRecovery(backups: string[]) {
+		if (!backups.length) {
+			return;
+		}
+		const recovery = ['# FLC recovery files', '', 'Close other editors and check for late saves before deleting these backups.', '', ...backups.map(file => '- ' + file)];
+		await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({
+			language: 'markdown', content: recovery.join('\n') + '\n',
+		}), { preview: false });
+	}
 
 	let busy = false;
 	async function changeProject(action: 'install' | 'update' | 'context') {
@@ -118,16 +128,13 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 				containsPath(target, doc.uri.fsPath)))) {
 				throw new Error('Save or close unsaved files at the proposed destinations and preview the changes again.');
 			}
-			const backups = await applyPlan(root, plan);
-			if (backups.length) {
-				const recovery = ['# FLC recovery files', '', 'Close other editors and check for late saves before deleting these backups.', '', ...backups.map(file => '- ' + file)];
-				await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({
-					language: 'markdown', content: recovery.join('\n') + '\n',
-				}), { preview: true });
-			}
+			await showRecovery(await applyPlan(root, plan));
 			await vscode.window.showInformationMessage('FLC AI Assistance changes applied. Start a fresh assistant session to load project changes.');
 		} catch (error) {
 			vscode.window.showErrorMessage(`FLC AI Assistance: ${error.message}`);
+			if (error instanceof RecoveryError) {
+				await showRecovery(error.backups);
+			}
 		} finally {
 			busy = false;
 			refresh.fire();

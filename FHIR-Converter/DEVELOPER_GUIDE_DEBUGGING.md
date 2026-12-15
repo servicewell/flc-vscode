@@ -41,7 +41,7 @@ Before setting up the project, ensure you have the following installed:
 ## Troubleshooting
 
 ### Errors when running "npm install"
-Make sure you are running a Bash-terminal (Terminal / + / Git Bash), and that node and npm is at least at the required versions by typing "node -v" and "npm -v". The required versions is >20 for node and >10 for npm. Also make sure your Visual Studio Code is updated to at least 1.81 (Help/About). 
+Use Node.js 22 or later and npm 10 or later. Check with `node -v` and `npm -v`. Use VS Code 1.106.3 or later with a Node 22+ extension host.
 
 ### Issues with Git Bash vs. WSL Bash
 If you encounter issues related to **Git Bash vs. WSL Bash**, in Terminal(Git Bash):

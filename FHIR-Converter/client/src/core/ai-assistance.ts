@@ -300,8 +300,27 @@ export async function makePlan(root: string, bundle: Skill[], action: 'install' 
 	return plan;
 }
 
+export class RecoveryError extends Error {
+	constructor(message: string, readonly backups: string[]) {
+		super(message);
+	}
+}
+
 export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 	const backups: string[] = [];
+	try {
+		await applyChanges(root, plan, backups);
+	} catch (error) {
+		if (backups.length) {
+			throw new RecoveryError(error.message, backups);
+		}
+		throw error;
+	}
+	return backups;
+}
+
+// Track every retained original, including partial updates.
+async function applyChanges(root: string, plan: Plan, backups: string[]) {
 	for (const change of plan.changes) {
 		const target = path.join(root, change.target);
 		const info = await projectPath(root, change.target, true);
@@ -364,6 +383,7 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 						throw new PathConflict();
 					}
 				} catch {
+					backups.push(path.relative(root, backup));
 					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
 				backups.push(path.relative(root, backup));
@@ -380,6 +400,7 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 						throw new PathConflict();
 					}
 				} catch {
+					backups.push(path.relative(root, backup));
 					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
 			}
@@ -388,5 +409,4 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 			}
 		}
 	}
-	return backups;
 }

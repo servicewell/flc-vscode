@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 exports.run = async () => {
     const ext = vscode.extensions.getExtension('servicewell.vscode-fhir-liquid-converter');
     assert.ok(ext, 'Marketplace identity must be discoverable');
+    assert.ok(Number(process.versions.node.split('.')[0]) >= 22, 'The bundled tar requires a Node 22+ extension host');
+    console.log('Extension host Node', process.versions.node);
     await ext.activate();
     assert.equal(ext.isActive, true);
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;

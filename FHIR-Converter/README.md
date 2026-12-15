@@ -4,7 +4,7 @@ Work with Liquid templates inside a FHIR Implementation Guide (IG) workspace. Co
 
 ## Requirements
 
-- The manifest keeps compatibility with VS Code 1.81 and later. Candidate tests use VS Code 1.106.3. Use a current extension host with Node 22 or later for the bundled FHIR tooling.
+- Use desktop VS Code 1.106.3 or later with an extension host running Node 22 or later. VS Code supplies the host runtime. Installing Node separately cannot upgrade it.
 - The [verification build](BUILDING.md) requires Microsoft.NETCore.App 10.0.16 or a later 10.0 patch on the extension host. The historical .NET 8 pin is blocked from packaging.
 
 Install the VSIX with **Extensions: Install from VSIX…** in the Command Palette. On Linux, use a workspace path without a literal dollar sign until the conversion path handling is fixed.
@@ -40,7 +40,7 @@ Set `vscode-fhir-liquid-converter.fhirCacheFolder` if you use a custom cache dir
 
 ## Build the VSIX
 
-Install Node.js 20 or later and npm 10 or later. On Windows, install Git for Windows with Git Bash. From `FHIR-Converter`, run `npm run package`. See [BUILDING.md](BUILDING.md) for details.
+Install Node.js 22 or later and npm 10 or later. On Windows, install Git for Windows with Git Bash. From `FHIR-Converter`, run `npm run package`. See [BUILDING.md](BUILDING.md) for details.
 
 ## Licenses
 

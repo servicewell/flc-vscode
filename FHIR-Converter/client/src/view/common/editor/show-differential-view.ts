@@ -13,6 +13,6 @@ export async function showDifferentialView(resultFilePath1: vscode.Uri, resultFi
 		resultFilePath1, 
 		resultFilePath2, 
 		resultTitle, 
-		{viewColumn: viewColumn}
+		{ viewColumn, preview: false }
 	);
 }

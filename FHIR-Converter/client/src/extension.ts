@@ -55,8 +55,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	const startInBackground = () => startConverter().catch(error => logChannel.appendLine(String(error)));
 	const convertWithoutValidation = () => convertCommand(false, false);
 	const converterCommands = {
-		createConverterWorkspace: () => { throw new Error("Not implemented"); createConverterWorkspaceCommand(); },
-		updateTemplateFolder: () => { throw new Error("Not implemented"); updateTemplateFolderCommand(); },
+		createConverterWorkspace: createConverterWorkspaceCommand,
+		updateTemplateFolder: updateTemplateFolderCommand,
 		convert: () => convertCommand(true, false),
 		convertWithProfileValidation: () => convertCommand(true, true),
 		convertWithoutSyntaxValidation: convertWithoutValidation,

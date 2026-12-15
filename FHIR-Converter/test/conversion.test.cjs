@@ -180,11 +180,38 @@ function extensionFixture(eager = false) {
     './view/common/commands/register-command': { registerCommand: (_, id, run) => { commands[id.split('.').pop()] = run; } },
     './view/common/status-bar/set-status-bar': { setStatusBar: () => resource('status') },
     './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
-    ...Object.fromEntries(['convert-fhirtofsh', 'create-converter-workspace', 'update-template-folder',
+    './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
+    './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
+    ...Object.fromEntries(['convert-fhirtofsh',
       'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
   }, console, code);
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
 }
+
+test('workspace commands reach the existing handlers', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  await f.commands.createConverterWorkspace();
+  await f.commands.updateTemplateFolder();
+  assert.deepEqual(f.calls, ['create', 'update']);
+});
+
+test('result and diff editors preserve unrelated preview tabs', async () => {
+  const opened = [];
+  const vscode = {
+    ViewColumn: { Three: 3 },
+    window: { showTextDocument: (_, options) => opened.push(options) },
+    workspace: { openTextDocument: async uri => uri },
+    commands: { executeCommand: (...args) => opened.push(args.at(-1)) },
+  };
+  const editor = 'client/out/view/common/editor/';
+  const uri = { fsPath: 'result.json' };
+  await load(editor + 'show-result-editor.js', { vscode }).showResultEditor(uri);
+  await load(editor + 'show-differential-view.js', {
+    vscode, '../../../core/common/utils/string-utils': { getDiffResultFileName: () => 'diff' }
+  }).showDifferentialView(uri, uri);
+  assert.deepEqual(opened.map(o => [o.viewColumn, o.preview]), [[3, false], [3, false]]);
+});
 
 test('failed early startup leaves activation and retry available', async () => {
   const f = extensionFixture(true);

@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
-  applyPlan, assistants, contextPath, makePlan, readBundle, skillStatus,
+  applyPlan, assistants, contextPath, makePlan, readBundle, RecoveryError, skillStatus,
 } = require('../client/out/core/ai-assistance');
 
 const bundled = path.join(__dirname, '../agent-skills');
@@ -13,6 +13,21 @@ async function workspace(t) {
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test('a later conflict reports originals retained earlier in the plan', async t => {
+  const root = await workspace(t);
+  const changes = ['CLAUDE.md', 'AGENTS.md'].map(target => ({
+    kind: 'document', target, before: Buffer.from('original'), after: Buffer.from('updated')
+  }));
+  await fs.writeFile(path.join(root, 'CLAUDE.md'), 'original');
+  await fs.writeFile(path.join(root, 'AGENTS.md'), 'late edit');
+  const error = await applyPlan(root, { changes, changelog: [] }).catch(e => e);
+  assert.ok(error instanceof RecoveryError);
+  assert.match(error.message, /Changed since preview: AGENTS.md/);
+  assert.equal(error.backups.length, 1);
+  assert.equal(await fs.readFile(path.join(root, error.backups[0]), 'utf8'), 'original');
+  assert.equal(await fs.readFile(path.join(root, 'AGENTS.md'), 'utf8'), 'late edit');
+});
 
 test('previews and installs the six complete Skills in all three native locations', async t => {
   const root = await workspace(t);

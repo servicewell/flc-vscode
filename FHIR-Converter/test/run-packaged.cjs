@@ -2,7 +2,9 @@ const { runTests } = require('@vscode/test-electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flc packaged '));
+// Keep macOS profile and IPC paths short and canonical. Retain special characters in the workspace.
+const temp = process.platform === 'darwin' ? (process.env.RUNNER_TEMP || '/tmp') : os.tmpdir();
+const dir = fs.realpathSync(fs.mkdtempSync(path.join(temp, 'flc-')));
 const workspace = path.join(dir, 'Synthetic & test');
 const templates = path.join(workspace, 'input/flc/templates');
 fs.mkdirSync(templates, { recursive: true });
@@ -12,10 +14,11 @@ fs.writeFileSync(path.join(workspace, 'sample.json'), '{"key":"synthetic"}');
 const host = process.env.FLC_TEST_VSCODE;
 runTests({
     ...(host ? { vscodeExecutablePath: host } : { version: '1.106.3' }),
-    extensionTestsEnv: { HOME: dir, USERPROFILE: dir },
+    // The disposable macOS runner supplies a fresh home. Preserve its native host environment.
+    extensionTestsEnv: process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true'
+        ? {} : { HOME: dir, USERPROFILE: dir },
     extensionDevelopmentPath: path.resolve(process.argv[2]),
     extensionTestsPath: require.resolve('./packaged.cjs'),
-    launchArgs: [workspace, '--disable-extensions', '--disable-gpu', '--disable-telemetry',
-        '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
-        '--user-data-dir', path.join(dir, 'profile'), '--extensions-dir', path.join(dir, 'extensions')],
+    launchArgs: [workspace, '--disable-extensions', '--disable-user-env-probe', '--disable-telemetry',
+        '--user-data-dir=' + path.join(dir, 'profile'), '--extensions-dir=' + path.join(dir, 'extensions')],
 }).catch(error => { console.error(error); process.exitCode = 1; });

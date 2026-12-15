@@ -66,6 +66,7 @@ jobs:
           if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
           "FLC_TEST_VSCODE=$exe" >> $env:GITHUB_ENV
       - name: Activate the extracted VSIX and execute its bundled CLI
+        timeout-minutes: 8
         working-directory: FHIR-Converter
         run: |
           $ErrorActionPreference = 'Stop'

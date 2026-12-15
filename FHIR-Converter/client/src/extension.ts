@@ -54,8 +54,9 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Background startup must leave the registered commands available for retry.
 	const startInBackground = () => startConverter().catch(error => logChannel.appendLine(String(error)));
 	const convertWithoutValidation = () => convertCommand(false, false);
+	// Workspace creation must still be available when the current project cannot start.
+	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', createConverterWorkspaceCommand);
 	const converterCommands = {
-		createConverterWorkspace: createConverterWorkspaceCommand,
 		updateTemplateFolder: updateTemplateFolderCommand,
 		convert: () => convertCommand(true, false),
 		convertWithProfileValidation: () => convertCommand(true, true),

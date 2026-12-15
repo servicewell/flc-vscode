@@ -188,12 +188,21 @@ function extensionFixture(eager = false) {
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
 }
 
-test('workspace commands reach the existing handlers', async () => {
-  const f = extensionFixture();
-  await f.activate();
-  await f.commands.createConverterWorkspace();
-  await f.commands.updateTemplateFolder();
-  assert.deepEqual(f.calls, ['create', 'update']);
+test('workspace creation works before startup and after configuration or language server failures', async () => {
+  for (const failure of ['', 'config', 'server']) {
+    const f = extensionFixture(Boolean(failure));
+    f.fail = failure;
+    await f.activate();
+    const attempts = failure ? 1 : 0;
+    assert.equal(f.attempts, attempts);
+    await f.commands.createConverterWorkspace();
+    assert.equal(f.attempts, attempts);
+    assert.deepEqual(f.calls, ['create']);
+    f.fail = '';
+    await f.commands.updateTemplateFolder();
+    assert.equal(f.attempts, attempts + 1);
+    assert.deepEqual(f.calls, ['create', 'update']);
+  }
 });
 
 test('result and diff editors preserve unrelated preview tabs', async () => {

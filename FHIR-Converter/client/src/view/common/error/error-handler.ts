@@ -18,6 +18,7 @@
  */
 
 import * as vscode from 'vscode';
+import { MissingMetadataMessage } from '../../../core/common/constants/engine';
 import * as configurationConstants from '../../../core/common/constants/workspace-configuration';
 import { ConfigurationError } from '../../../core/common/errors/configuration-error';
 import { ConversionError } from '../../../core/common/errors/conversion-error';
@@ -33,7 +34,7 @@ export async function handle(error: Error): Promise<void> {
 	}
 
 	// Handle the error using text pattern due to the lack of error code from engine tool
-	if (error.message.includes('Could not find metadata.json in template directory')) {
+	if (error.message.includes(MissingMetadataMessage)) {
 		const templateFolder: string = globals.settingManager.getWorkspaceState(configurationConstants.TemplateFolderKey);
 		await interaction.askCreateMetadata(localize(errorType, localize('message.noMetadata', templateFolder)), localize('message.createMetadata'), templateFolder)
 	} else {

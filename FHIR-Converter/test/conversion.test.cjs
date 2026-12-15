@@ -6,11 +6,11 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 // Give one compiled module a scoped host, without changing global Node or VS Code state.
-function load(file, dependencies, logger = console) {
+function load(file, dependencies, logger = console, code) {
   const filename = path.resolve(__dirname, '..', file);
   const local = createRequire(filename);
   const exports = {};
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+  vm.runInNewContext(code ?? fs.readFileSync(filename, 'utf8'), {
     exports, __dirname: path.dirname(filename), console: logger,
     require: name => dependencies[name] ?? local(name),
   }, { filename });
@@ -103,3 +103,147 @@ for (const diff of [false, true]) {
     assert.equal(closed[0], output);
   });
 }
+
+test('missing metadata reaches the creation prompt, malformed metadata stays a parse error', async () => {
+  const localize = { default: key => key };
+  const globals = { settingManager: { getWorkspaceState: () => 'templates' } };
+  const prompts = [];
+  const messages = [];
+  const { handle } = load('client/out/view/common/error/error-handler.js', {
+    vscode: { window: { showErrorMessage: message => messages.push(message) } },
+    '../../../core/globals': { globals },
+    '../../../i18n/localize': localize,
+    '../../common/file-dialog/file-dialog-interaction': { askCreateMetadata: (...args) => prompts.push(args) }
+  });
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC recovery '));
+  try {
+    const { FhirConverterEngine } = load('client/out/core/converter/engine/fhir-converter-engine.js', {
+      '../../../i18n/localize': localize, '../../../extension': {}, '../../common/utils/engine-utils': {},
+      child_process: { execFileSync: () => assert.fail('Unexpected Engine invocation') }
+    });
+    const engine = new FhirConverterEngine(dir, path.join(dir, 'test.liquid'), dir, '', dir);
+    const convert = () => engine.process(__filename, true, false);
+    await Promise.resolve().then(convert).catch(handle);
+    assert.deepEqual(prompts, [['error.conversion', 'message.createMetadata', 'templates']]);
+    assert.deepEqual(messages, []);
+    fs.writeFileSync(path.join(dir, 'metadata.json'), '{');
+    assert.throws(convert, SyntaxError);
+    assert.equal(prompts.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The bundle replaces client/out/extension.js. Transpile only the entry point
+// to inject the failing workspace and language server without global hooks.
+function extensionFixture(eager = false) {
+  const ts = require('typescript');
+  const source = fs.readFileSync(path.join(__dirname, '../client/src/extension.ts'), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020
+  }}).outputText;
+  const commands = {};
+  const calls = [];
+  const globals = {};
+  const active = new Set();
+  const context = { subscriptions: [], globalStorageUri: { fsPath: __dirname } };
+  const state = { attempts: 0, stops: 0, fail: '', commands, active, globals, calls };
+  const resource = name => {
+    const entry = { name, dispose: () => active.delete(entry) };
+    active.add(entry);
+    return entry;
+  };
+  const ext = load('client/out/extension.js', {
+    vscode: {
+      window: { createOutputChannel: () => ({ appendLine() {} }), showWarningMessage() {} },
+      workspace: {
+        findFiles: async () => eager ? ['example.liquid'] : [],
+        onDidOpenTextDocument: () => ({}), onDidChangeConfiguration: () => {
+          if (state.fail === 'listener') throw new Error('listener failed');
+          return resource('listener');
+        }
+      }
+    },
+    './core/globals': { globals },
+    './core/settings/settings-manager': { SettingManager: class {
+      constructor() { state.attempts++; }
+      getWorkspaceConfiguration() { return 'results'; }
+      async updateWorkspaceConfiguration() { if (state.fail === 'config') throw new Error('bad folder'); }
+    }},
+    './core/platform/platform-handler': { PlatformHandler: { getInstance: () => ({ extractOras() {} }) } },
+    './core/common/utils/file-utils': { checkCreateFolders() {} },
+    './core/language-client/language-client': { createLanguageClient: () => ({
+      start() {}, async onReady() { if (state.fail === 'server') throw new Error('start failed'); },
+      async stop() { state.stops++; }
+    }) },
+    './telemetry/telemetry': { Reporter: class { constructor() { return resource('reporter'); } } },
+    './view/ai-assistance': { registerAiAssistance() {} },
+    './view/common/commands/register-command': { registerCommand: (_, id, run) => { commands[id.split('.').pop()] = run; } },
+    './view/common/status-bar/set-status-bar': { setStatusBar: () => resource('status') },
+    './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
+    ...Object.fromEntries(['convert-fhirtofsh', 'create-converter-workspace', 'update-template-folder',
+      'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
+  }, console, code);
+  return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
+}
+
+test('failed early startup leaves activation and retry available', async () => {
+  const f = extensionFixture(true);
+  f.fail = 'config';
+  await f.activate();
+  assert.equal(f.attempts, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  f.fail = '';
+  await f.commands.convert();
+  assert.equal(f.attempts, 2);
+  assert.deepEqual(f.calls, [[true, false]]);
+});
+
+test('concurrent commands share startup and clean up a failed language client before retry', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  f.fail = 'server';
+  const results = await Promise.allSettled([f.commands.convert(), f.commands.convert()]);
+  assert.deepEqual(results.map(r => r.reason?.message), ['start failed', 'start failed']);
+  assert.equal(f.attempts, 1);
+  assert.equal(f.stops, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  assert.deepEqual(f.calls, []);
+  f.fail = '';
+  await Promise.all([f.commands.convert(), f.commands.convertWithProfileValidation()]);
+  assert.equal(f.attempts, 2);
+  assert.deepEqual(Array.from(f.active, item => item.name).sort(), ['listener', 'reporter', 'status']);
+  await f.deactivate();
+  assert.equal(f.stops, 2);
+});
+
+test('legacy and current conversion commands keep their validation flags', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  const pkg = require('../package.json');
+  for (const command of ['convertWithoutValidation', 'convertWithoutSyntaxValidation', 'convert', 'convertWithProfileValidation']) {
+    const id = 'vscode-fhir-liquid-converter.' + command;
+    assert.ok(pkg.activationEvents.includes('onCommand:' + id), id);
+    assert.ok(pkg.contributes.commands.some(c => c.command === id), id);
+    await f.commands[command]();
+  }
+  assert.deepEqual(f.calls, [[false, false], [false, false], [true, false], [true, true]]);
+  assert.equal(f.attempts, 1);
+});
+
+test('a late failure disposes the status bar and reporter before another command retries', async () => {
+  const f = extensionFixture();
+  await f.activate();
+  f.fail = 'listener';
+  await assert.rejects(f.commands.convert(), /listener failed/);
+  assert.equal(f.stops, 1);
+  assert.equal(f.active.size, 0);
+  assert.equal(f.globals.settingManager, undefined);
+  f.fail = '';
+  await f.commands.convert();
+  assert.equal(f.attempts, 2);
+  assert.equal(f.active.size, 3);
+  assert.deepEqual(f.calls, [[true, false]]);
+});

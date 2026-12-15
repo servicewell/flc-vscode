@@ -57,7 +57,11 @@ export class FhirConverterEngine implements IConverterEngine {
 		
 		// Call the engine
 		const timestamp = new Date().getTime().toString();
-		const resultType = fileUtils.readJsonFromFile(path.join(this._templateFolder, "metadata.json")).serializationType || engineConstants.DefaultResultType;
+		const metadataPath = path.join(this._templateFolder, 'metadata.json');
+		if (!fs.existsSync(metadataPath)) {
+			throw new ConversionError(engineConstants.MissingMetadataMessage);
+		}
+		const resultType = fileUtils.readJsonFromFile(metadataPath).serializationType || engineConstants.DefaultResultType;
 		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp, resultType));
 		const defaultResultFile = path.join(this._resultFolder, engineConstants.DefaultResultFile);
 		const rootTemplate = stringUtils.getRelativePathWithoutExt(this._templateFolder, this._rootTemplate);

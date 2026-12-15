@@ -38,6 +38,7 @@
 		"onCommand:vscode-fhir-liquid-converter.convert",
 		"onCommand:vscode-fhir-liquid-converter.convertWithProfileValidation",
 		"onCommand:vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+		"onCommand:vscode-fhir-liquid-converter.convertWithoutValidation",
 		"onCommand:vscode-fhir-liquid-converter.batchConvert",
 		"onCommand:vscode-fhir-liquid-converter.selectTemplate",
 		"onCommand:vscode-fhir-liquid-converter.selectData",
@@ -91,6 +92,10 @@
 				"title": "Without syntax validation"
 			},
 			{
+				"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+				"title": "FHIR Liquid Converter: Convert data without validation"
+			},
+			{
 				"command": "vscode-fhir-liquid-converter.batchConvert",
 				"title": "FLC: Batch convert folder"
 			},
@@ -115,6 +120,10 @@
 		],
 		"menus": {
 			"commandPalette": [
+				{
+					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"when": "false"
+				},
 				{
 					"command": "vscode-fhir-liquid-converter.selectTemplate",
 					"when": "false"

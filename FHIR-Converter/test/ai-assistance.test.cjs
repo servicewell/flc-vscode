@@ -152,3 +152,66 @@ test('detects an edit made through an open handle while publishing the new docum
     await handle.close();
   }
 });
+
+test('retains the displaced Skill when an open file changes during directory publication', async t => {
+  const root = await workspace(t);
+  const skill = (await readBundle(bundled)).find(s => s.name === 'flc-liquid');
+  await applyPlan(root, await makePlan(root, [skill], 'install'));
+  const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
+  const target = path.join(root, plan.changes[0].target);
+  const relative = 'references/engine.md';
+  const file = path.join(target, relative);
+  const original = await fs.readFile(file, 'utf8');
+  let handle;
+  const rename = fs.rename;
+  let previous;
+  t.mock.method(fs, 'rename', async (from, to) => {
+    if (to === target && path.basename(from) === 'next') {
+      previous = path.join(path.dirname(from), 'previous');
+      // Windows prevents a directory rename with an open child. Open the same inode after displacement.
+      handle = await fs.open(path.join(previous, relative), 'a');
+      await handle.write(' saved during publish');
+    }
+    return rename(from, to);
+  });
+  try {
+    await assert.rejects(applyPlan(root, plan), e =>
+      e.message.includes('Changed during update') && e.message.includes(previous));
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+    assert.equal(await fs.readFile(path.join(previous, relative), 'utf8'), original + ' saved during publish');
+  } finally {
+    await handle?.close();
+  }
+});
+
+for (const kind of ['document', 'skill']) {
+  test('preserves a late save to the original ' + kind + ' even after cleanup', async t => {
+    const root = await workspace(t);
+    const skill = (await readBundle(bundled))[0];
+    const isSkill = kind === 'skill';
+    if (isSkill) await applyPlan(root, await makePlan(root, [skill], 'install'));
+    else await fs.writeFile(path.join(root, 'AGENTS.md'), 'Original');
+    const plan = await makePlan(root, isSkill ? [{ ...skill, version: '2.0.0' }] : [], 'update');
+    const change = plan.changes.find(c => isSkill ? c.kind === 'skill' : c.target === 'AGENTS.md');
+    const target = path.join(root, change.target);
+    const file = isSkill ? path.join(target, 'SKILL.md') : target;
+    const original = await fs.readFile(file, 'utf8');
+    let handle;
+    const rename = fs.rename;
+    t.mock.method(fs, 'rename', async (from, to) => {
+      await rename(from, to);
+      if (from === target) handle = await fs.open(isSkill ? path.join(to, 'SKILL.md') : to, 'a');
+    });
+    try {
+      const backups = await applyPlan(root, { changes: [change], changelog: [] });
+      await handle.write(' late edit');
+      assert.equal(backups.length, 1);
+      const backup = path.join(root, backups[0]);
+      assert.deepEqual(await fs.readdir(path.dirname(backup)), ['previous']);
+      assert.equal(await fs.readFile(isSkill ? path.join(backup, 'SKILL.md') : backup, 'utf8'), original + ' late edit');
+      assert.deepEqual(await fs.readFile(file), isSkill ? change.after.get('SKILL.md') : change.after);
+    } finally {
+      await handle?.close();
+    }
+  });
+}

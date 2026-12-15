@@ -300,7 +300,8 @@ export async function makePlan(root: string, bundle: Skill[], action: 'install' 
 	return plan;
 }
 
-export async function applyPlan(root: string, plan: Plan): Promise<void> {
+export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
+	const backups: string[] = [];
 	for (const change of plan.changes) {
 		const target = path.join(root, change.target);
 		const info = await projectPath(root, change.target, true);
@@ -308,6 +309,7 @@ export async function applyPlan(root: string, plan: Plan): Promise<void> {
 		const next = path.join(stage, 'next');
 		const backup = path.join(stage, 'previous');
 		let hasBackup = false;
+		let published = false;
 		try {
 			if (change.kind === 'skill') {
 				await fs.mkdir(next);
@@ -326,7 +328,6 @@ export async function applyPlan(root: string, plan: Plan): Promise<void> {
 					throw new PathConflict(`Changed since preview: ${change.target}`);
 				}
 				await fs.rename(next, target);
-				hasBackup = false;
 			} else if (!change.before) {
 				await fs.writeFile(target, change.after, { flag: 'wx' });
 			} else {
@@ -344,15 +345,30 @@ export async function applyPlan(root: string, plan: Plan): Promise<void> {
 				}
 				// A hard link publishes the complete staged file only if the name is still free.
 				await fs.link(next, target);
-				// An editor may still have the displaced file open for writing.
-				if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
-					throw new PathConflict(`Changed during update: ${change.target}`);
+			}
+			if (hasBackup) {
+				// A writer can still save through an open descriptor after our last read.
+				// Retain the original inode or tree. Only discard our staging links.
+				published = true;
+				try {
+					if (change.kind === 'document') {
+						await fs.unlink(next);
+						await fs.unlink(path.join(stage, 'probe'));
+					}
+					const unchanged = change.kind === 'skill'
+						? sameTree(change.before!, await readTree(backup))
+						: (await projectDocument(stage, 'previous'))?.equals(change.before!);
+					if (!unchanged) {
+						throw new PathConflict();
+					}
+				} catch {
+					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
-				hasBackup = false;
+				backups.push(path.relative(root, backup));
 			}
 		} finally {
 			// Keep the backup on disk if another writer prevents restoring it.
-			if (hasBackup) {
+			if (hasBackup && !published) {
 				try {
 					if (change.kind === 'document') {
 						await fs.link(backup, target);
@@ -365,7 +381,10 @@ export async function applyPlan(root: string, plan: Plan): Promise<void> {
 					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
 				}
 			}
-			await fs.rm(stage, { recursive: true, force: true });
+			if (!published) {
+				await fs.rm(stage, { recursive: true, force: true });
+			}
 		}
 	}
+	return backups;
 }

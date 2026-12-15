@@ -42,3 +42,9 @@ Before creating a release, run `npm run test:ai-assistance`, build the VSIX and 
 2. The proposal identifies the affected Skill and version, the gap or ambiguity, the converter and server versions, the expected behavior, and the synthetic reproduction with commands and results. Include a small suggested diff and references to upstream code or tests. Replace real input, credentials and deployment details before sharing it.
 3. The developer reviews the proposal and chooses whether to submit it to the extension repository. A maintainer reproduces it, reviews the change for release-specific assumptions and portability, and decides whether to merge it.
 4. An accepted change increments the affected Skill version and ships in a reviewed VSIX release. Assistants can draft proposals. Submission, merge and authoritative Skill publication require a human decision.
+
+## Recover concurrent saves
+
+An update checks the displaced document or entire Skill directory before and after publishing its replacement. A conflict stops the plan. If the original cannot safely be restored, the error shows its recovery path. Earlier changes may already be applied.
+
+An editor can keep writing to the original even after a successful update. Replaced originals therefore stay in sibling `.flc-stage-*/previous` paths listed after the update. Close editors, compare the originals with current files and recover any late changes before removing those backup folders manually. They may contain local instructions. Keep them out of source control. New files do not create backups.

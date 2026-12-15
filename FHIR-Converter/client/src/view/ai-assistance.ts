@@ -92,6 +92,9 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 			const preview = [
 				`# FLC AI Assistance changes for ${folder.name}`, '', ...plan.changelog.map(line => '- ' + line),
 			];
+			if (plan.changes.some(change => change.before)) {
+				preview.push('', 'Replaced originals stay in sibling .flc-stage-*/previous backups. Review late saves before removing them. Keep backups out of source control.');
+			}
 			const documents = plan.changes.filter(change => change.kind === 'document');
 			for (const change of documents) {
 				const content = change.target === contextPath ? change.after : change.after.subarray(change.before?.length ?? 0);
@@ -115,7 +118,13 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 				containsPath(target, doc.uri.fsPath)))) {
 				throw new Error('Save or close unsaved files at the proposed destinations and preview the changes again.');
 			}
-			await applyPlan(root, plan);
+			const backups = await applyPlan(root, plan);
+			if (backups.length) {
+				const recovery = ['# FLC recovery files', '', 'Close other editors and check for late saves before deleting these backups.', '', ...backups.map(file => '- ' + file)];
+				await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({
+					language: 'markdown', content: recovery.join('\n') + '\n',
+				}), { preview: true });
+			}
 			await vscode.window.showInformationMessage('FLC AI Assistance changes applied. Start a fresh assistant session to load project changes.');
 		} catch (error) {
 			vscode.window.showErrorMessage(`FLC AI Assistance: ${error.message}`);

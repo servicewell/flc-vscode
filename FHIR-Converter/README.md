@@ -1,10 +1,10 @@
-# FHIR Liquid Converter
+# FLC for VS Code
 
 Work with Liquid templates inside a FHIR Implementation Guide (IG) workspace. Convert HL7v2, C-CDA, XML, and JSON into FHIR, validate FHIR R4 output against profiles, and convert FHIR to FSH with GoFSH.
 
 ## Requirements
 
-- VS Code 1.81 or later.
+- The manifest keeps compatibility with VS Code 1.81 and later. Candidate tests use VS Code 1.106.3. Use a current extension host with Node 22 or later for the bundled FHIR tooling.
 - The [verification build](BUILDING.md) requires Microsoft.NETCore.App 10.0.16 or a later 10.0 patch on the extension host. The historical .NET 8 pin is blocked from packaging.
 
 Install the VSIX with **Extensions: Install from VSIX…** in the Command Palette. On Linux, use a workspace path without a literal dollar sign until the conversion path handling is fixed.

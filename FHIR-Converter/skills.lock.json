@@ -1,0 +1,14 @@
+{
+  "repo": "servicewell/flc-mcp",
+  "commit": "099c6dfb09fc8ab586d068b82f8384963dc52f19",
+  "files": {
+    "flc-liquid/SKILL.md": "dfaa1ba0f34ec2a8021a8a4fc424d2cf588c3eb51be048e0af5825c1b0869a30",
+    "flc-liquid/references/engine.md": "2922cf78fdd08c45fa0b3af567e518a2275354c602e17991397192494c57173e",
+    "flc-packaging/SKILL.md": "093aff604e991eb7865537d8c1f9ce961ccc719da2145724041070e93758832a",
+    "flc-packaging/references/runtime.md": "d3f7b73a6aee50ed8adc6d88aa9b4925f1aad0dbd90703c5ebea04ee166c2265",
+    "flc-project-setup/SKILL.md": "b509e6bb42935af2bb68d4a22eb20ae43dbdff80d5ec07b41720848c7738cac8",
+    "flc-structuremap/SKILL.md": "bb8d68d43daec3b218be49c17968cee0b198e89b8e33c66d9aa5510efb6df5de",
+    "flc-terminology/SKILL.md": "34359d53df6798bc93221b0644a2a6607caa45a1cc6244e457c6fb8bed6efd13",
+    "flc-testing/SKILL.md": "ce83e1928585e278287252f6d079a04e53292c61b65c3a198a6a95fd552d9154"
+  }
+}

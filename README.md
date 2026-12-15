@@ -1,6 +1,8 @@
 # FLC for VS Code
 
-**FLC – Open Source Data Transformation Engine**
+**FLC — Open Source Data Transformation Engine**
+
+*Develop with AI. Execute anywhere.* An Open Source initiative by Service Well.
 
 Develop and test Liquid transformations in a FHIR Implementation Guide (IG) workspace. FLC for VS Code uses [FLC Engine](https://github.com/servicewell/flc-engine) to convert HL7v2, C-CDA, XML and JSON, with optional FHIR profile validation.
 
@@ -12,7 +14,7 @@ FLC for VS Code bundles native Agent Skills for GitHub Copilot, Claude Code and 
 
 ## Getting started
 
-1. Install the extension from a VSIX and make the .NET 8 runtime available on your `PATH`.
+1. Install the extension from a VSIX and make the Microsoft.NETCore.App 10.0.16 or a later .NET 10 patch available on your `PATH`.
 2. Open your FHIR IG folder in VS Code. Put Liquid templates and their `metadata.json` under `input/flc/templates` and sample inputs under `input/flc/sampledata`.
 3. Select a template and an input from the Explorer context menu, then run **Convert data**. By default, the extension writes individual results under `flc-generated/`.
 

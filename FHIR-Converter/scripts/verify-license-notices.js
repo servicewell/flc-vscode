@@ -6,19 +6,25 @@ const notices = new Set(
     fs.readFileSync(path.join(project, 'THIRD-PARTY-NOTICES.txt'), 'utf8').split(/\r?\n/),
 );
 const required = new Set();
-const installer = fs.readFileSync(path.join(project, 'client/scripts/install-engine.sh'), 'utf8');
-const engineVersion = installer.match(/^version="([^"]+)"\r?$/m)?.[1];
-if (!engineVersion) {
-    throw new Error('Could not read the pinned FHIR converter engine version.');
-}
-required.add('Engine: Servicewell.Fhir.Liquid.Converter.Tool ' + engineVersion);
+const supplement = ['FLC for VS Code 1.5.0', 'Engine: Servicewell.Fhir.Liquid.Converter.Tool 1.0.0-rc.1',
+    'Use the accompanying historical notices for unchanged components. The file-only tool excludes SQL, Azure and ORAS.'];
+const covered = new Set(notices);
 
 for (const lockPath of ['package-lock.json', 'client/package-lock.json', 'server/package-lock.json']) {
     const lock = JSON.parse(fs.readFileSync(path.join(project, lockPath), 'utf8'));
     for (const [location, entry] of Object.entries(lock.packages)) {
         if (location && !entry.dev && entry.version) {
             const name = location.split('node_modules/').at(-1);
-            required.add('[npm] ' + name + ' ' + entry.version);
+            const key = '[npm] ' + name + ' ' + entry.version;
+            required.add(key);
+            if (!covered.has(key)) {
+                const dir = path.join(project, path.dirname(lockPath), location);
+                const files = fs.readdirSync(dir).filter(f => /^(license|notice)(\..*)?$/i.test(f));
+                if (!files.length) throw new Error('Review missing license for ' + key);
+                supplement.push('', key, entry.license, entry.resolved);
+                for (const file of files) supplement.push(fs.readFileSync(path.join(dir, file), 'utf8').trim());
+                covered.add(key);
+            }
         }
     }
 }
@@ -47,8 +53,10 @@ for (const [id, entry] of Object.entries(deps.targets[deps.runtimeTarget.name]))
     }
 }
 
-const missing = [...required].filter(line => !notices.has(line));
+const missing = [...required].filter(line => !covered.has(line));
 if (missing.length) {
     throw new Error('Update THIRD-PARTY-NOTICES.txt before packaging:\n' + missing.join('\n'));
 }
+fs.mkdirSync(path.join(project, 'client/out'), { recursive: true });
+fs.writeFileSync(path.join(project, 'client/out/runtime-notices.txt'), supplement.join('\n') + '\n');
 console.log('Third-party notices cover all locked npm packages and the redistributed engine assets.');

@@ -170,7 +170,6 @@ function extensionFixture(eager = false) {
       getWorkspaceConfiguration() { return 'results'; }
       async updateWorkspaceConfiguration() { if (state.fail === 'config') throw new Error('bad folder'); }
     }},
-    './core/platform/platform-handler': { PlatformHandler: { getInstance: () => ({ extractOras() {} }) } },
     './core/common/utils/file-utils': { checkCreateFolders() {} },
     './core/language-client/language-client': { createLanguageClient: () => ({
       start() {}, async onReady() { if (state.fail === 'server') throw new Error('start failed'); },

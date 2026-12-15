@@ -215,3 +215,21 @@ for (const kind of ['document', 'skill']) {
     }
   });
 }
+
+test('publishes a complete new instruction without overwriting a concurrent save', async t => {
+  const root = await workspace(t);
+  const target = path.join(root, 'AGENTS.md');
+  const plan = await makePlan(root, [], 'install');
+  const change = plan.changes.find(c => c.target === 'AGENTS.md');
+  const link = fs.link;
+  t.mock.method(fs, 'link', async (from, to) => {
+    if (to === target) {
+      assert.deepEqual(await fs.readFile(from), change.after);
+      await fs.writeFile(target, 'Concurrent save', { flag: 'wx' });
+    }
+    return link(from, to);
+  });
+  await assert.rejects(applyPlan(root, { changes: [change] }), { code: 'EEXIST' });
+  assert.equal(await fs.readFile(target, 'utf8'), 'Concurrent save');
+  assert.deepEqual(await fs.readdir(root), ['AGENTS.md']);
+});

@@ -1,15 +1,15 @@
 {
 	"name": "vscode-fhir-liquid-converter",
 	"publisher": "servicewell",
-	"displayName": "FHIR Liquid Converter",
+	"displayName": "FLC for VS Code",
 	"description": "Enables the conversion of legacy formatted health data to FHIR, expanding the use cases for health data and enabling interoperability.",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
-	"homepage": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter",
+	"homepage": "https://github.com/servicewell/flc-vscode",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter"
+		"url": "https://github.com/servicewell/flc-vscode"
 	},
 	"icon": "assets/servicewell_logo_small.png",
 	"galleryBanner": {
@@ -49,7 +49,9 @@
 		"untrustedWorkspaces": {
 			"supported": "limited",
 			"description": "In Restricted Mode, conversions use only the bundled Engine.",
-			"restrictedConfigurations": ["vscode-fhir-liquid-converter.engineFolderPath"]
+			"restrictedConfigurations": [
+				"vscode-fhir-liquid-converter.engineFolderPath"
+			]
 		},
 		"virtualWorkspaces": false
 	},
@@ -229,34 +231,34 @@
 		}
 	},
 	"scripts": {
-		"vscode:prepublish": "node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
+		"vscode:prepublish": "node scripts/skills.js && node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
 		"compile": "tsc -b --noEmit",
 		"compile:emit": "tsc -b",
 		"watch": "tsc -b -w --noEmit",
-		"postinstall": "cd client && npm ci && node scripts/install-engine.js && cd ../server && npm ci && cd ..",
+		"postinstall": "cd client && npm ci --ignore-scripts && cd ../server && npm ci --ignore-scripts && cd ..",
 		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
-		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs",
+		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/package-loader.test.cjs",
 		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile:emit && npm run bundle",
 		"audit:runtime": "npm audit --omit=dev && npm audit --prefix client --omit=dev && npm audit --prefix server --omit=dev",
-		"package": "npm run audit:runtime && npm ci && npx --no-install vsce package --baseContentUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\" --baseImagesUrl \"https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter/blob/public/main/FHIR-Converter\"",
+		"package": "npm run audit:runtime && pwsh -NoProfile -File scripts/Test-Vsix.ps1",
 		"lint": "tslint --fix client/src/**/*.ts  server/src/**/*.ts"
 	},
 	"devDependencies": {
 		"@types/glob": "7.1.1",
-		"@types/mocha": "5.2.6",
-		"@types/node": "14.18.63",
-		"@types/vscode": "1.81.0",
 		"@types/js-yaml": "^4.0.9",
-		"esbuild": "^0.23.0",
+		"@types/mocha": "5.2.6",
+		"@types/node": "22.20.8",
+		"@types/vscode": "1.81.0",
 		"@vscode/test-electron": "2.3.2",
 		"@vscode/vsce": "3.7.1",
 		"chai": "4.2.0",
 		"chai-as-promised": "7.1.1",
 		"chai-subset": "1.6.0",
+		"esbuild": "^0.23.0",
 		"glob": "7.1.4",
 		"mocha": "10.1.0",
 		"mocha-multi-reporters": "1.5.1",

@@ -50,9 +50,9 @@ export function checkCreateFolders(resultFolder: string) {
 }
 
 export function getAllPaths(directory: string, pattern: string): string[] {
-	const searchPattern = directory + pattern;
-	const files: string[] = glob.sync(searchPattern, {}).map(uri => uri.replace(/\\/g, '/'));
-	return files;
+	// Keep the caller's drive letter and treat the directory as a literal path.
+	return glob.sync(pattern.replace(/^\/+/, ''), { cwd: directory, nodir: true })
+		.map(uri => path.join(directory, uri).replace(/\\/g, '/'));
 }
 
 export async function isEmptyDir(dirname) {

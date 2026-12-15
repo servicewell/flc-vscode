@@ -26,7 +26,6 @@ import * as configurationConstants from './core/common/constants/workspace-confi
 import { checkCreateFolders } from './core/common/utils/file-utils';
 import { globals } from './core/globals';
 import { createLanguageClient } from './core/language-client/language-client';
-import { PlatformHandler } from './core/platform/platform-handler';
 import { SettingManager } from './core/settings/settings-manager';
 import { Reporter } from './telemetry/telemetry';
 import { registerAiAssistance } from './view/ai-assistance';
@@ -107,7 +106,6 @@ async function activateConverter(context: vscode.ExtensionContext) {
 	checkCreateFolders(resultFolderPath);
 
 	await settings.updateWorkspaceConfiguration(configurationConstants.ResultFolderKey, resultFolderPath);
-	PlatformHandler.getInstance().extractOras();
 
 	// Publish only a fully initialized client. Keep attempt-local resources out of
 	// context.subscriptions until startup succeeds so a retry cannot duplicate them.

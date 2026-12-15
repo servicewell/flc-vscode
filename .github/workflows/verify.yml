@@ -28,16 +28,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: servicewell/flc-engine
-          ref: 7b82ed5ffaa3f74ec64eeb819653216fffa168bc
+          ref: a9b1c89780b98cad273bcc53db13e9a21467a5fc
           path: approved-engine
           persist-credentials: false
       - name: Install locked dependencies without the historical Engine downloader
         working-directory: FHIR-Converter
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           foreach ($dir in '.', 'client', 'server') { npm ci --prefix $dir --ignore-scripts --no-audit }
       - name: Test concurrent replacements and conversion commands
         working-directory: FHIR-Converter
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           npm run test:conversion
           node --test test/ai-assistance.test.cjs
       - name: Inspect local VSIX and audited Engine
@@ -46,6 +50,8 @@ jobs:
       - name: Extract the tested VS Code host from its platform archive
         if: runner.os != 'Linux'
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $platform = if ($IsWindows) { 'win32-x64-archive' } elseif ($env:RUNNER_ARCH -eq 'ARM64') { 'darwin-arm64' } else { 'darwin' }
           $dir = "$env:RUNNER_TEMP/flc-host"
           New-Item -ItemType Directory -Path $dir
@@ -59,9 +65,20 @@ jobs:
           }
           if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
           "FLC_TEST_VSCODE=$exe" >> $env:GITHUB_ENV
+      - name: Activate the extracted VSIX and execute its bundled CLI
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dir = "$env:RUNNER_TEMP/installed"
+          [IO.Compression.ZipFile]::ExtractToDirectory("$env:RUNNER_TEMP/flc-review.vsix", $dir)
+          if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" }
+          else { node test/run-packaged.cjs "$dir/extension" }
       - name: Exercise extension host and language server
         working-directory: FHIR-Converter
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force test-data/templates
           Copy-Item ../approved-engine/data/Templates/Hl7v2 test-data/templates/Hl7v2 -Recurse
           Copy-Item ../approved-engine/data/Templates/Ccda test-data/templates/C-CDA -Recurse
@@ -70,6 +87,7 @@ jobs:
         if: success() || failure()
         working-directory: FHIR-Converter
         run: |
+          $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
           $failed = @()
           foreach ($dir in '.', 'client', 'server') {

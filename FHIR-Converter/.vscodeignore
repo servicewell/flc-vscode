@@ -29,6 +29,16 @@ gofsh/**
 scripts/**
 engine-tmp/**
 
+# The two entry points are bundled. Keep the separately loaded sql.js WASM.
+client/node_modules/**
+server/node_modules/**
+**/*.tsbuildinfo
+client/out/core/**
+client/out/view/**
+client/out/i18n/**
+client/out/telemetry/**
+server/out/common/**
+server/out/i18n/**
 # Trim dependency ballast but keep runtime files
 node_modules/**/test/**
 node_modules/**/tests/**

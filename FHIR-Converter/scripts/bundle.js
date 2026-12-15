@@ -16,6 +16,7 @@ async function build() {
 	await esbuild.build({
 		...shared,
 		entryPoints: ['client/src/extension.ts'],
+		plugins: [require('./package-loader')],
 		outfile: 'client/out/extension.js',
 	});
 

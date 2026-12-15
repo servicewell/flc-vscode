@@ -329,7 +329,9 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 				}
 				await fs.rename(next, target);
 			} else if (!change.before) {
-				await fs.writeFile(target, change.after, { flag: 'wx' });
+				// Publish complete bytes in one no-overwrite operation, even for new files.
+				await fs.writeFile(next, change.after, { flag: 'wx' });
+				await fs.link(next, target);
 			} else {
 				await fs.writeFile(next, change.after, { flag: 'wx', mode: info?.mode });
 				if (!info?.isFile()) {

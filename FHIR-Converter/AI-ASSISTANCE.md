@@ -1,4 +1,6 @@
-# FLC Developer Studio AI Assistance
+# FLC for VS Code AI Assistance
+
+[The six versioned Skills](https://github.com/servicewell/flc-mcp/tree/099c6dfb09fc8ab586d068b82f8384963dc52f19/skills) are maintained in flc-mcp. The extension includes a verified snapshot for offline use. To update the snapshot, run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and skills.lock.json together. Packaging checks every digest. Users can also install [Skills independently](https://github.com/servicewell/flc-mcp/blob/099c6dfb09fc8ab586d068b82f8384963dc52f19/AGENTS.md).
 
 The extension bundles six portable Agent Skills. They cover project setup, Liquid authoring, StructureMap and Library wiring, terminology, testing, and packaging. The Explorer's **AI Assistance** view shows the bundled versions and the installed versions for each open project folder.
 

@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)] [string] $EngineRoot, [Parameter(Mandatory)] [string] $Output)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$revision = 'ced2e937356904c0599d367f79c98c798be21e3a'
+$revision = 'f797a8c518753bb306bf9b8dfe47ef6d888ccb72'
 $engine = (Resolve-Path -LiteralPath $EngineRoot).Path
 if ((git -C $engine rev-parse HEAD) -ne $revision -or (git -C $engine status --porcelain)) {
     throw "Use a clean Engine checkout at $revision"
@@ -31,9 +31,10 @@ try {
     try {
         $skills = @(Get-ChildItem agent-skills -Recurse -File)
         if ($skills.Count -ne 8) { throw 'Expected six Skills and two references' }
-        $files = $skills + @(Get-Item client/out/extension.js,client/out/sql-wasm.wasm,server/out/server.js,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
+        $files = $skills + @(Get-Item client/out/extension.js,client/out/sql-wasm.wasm,server/out/server.js,LICENSE,LICENSE-MICROSOFT,NOTICE,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
         foreach ($file in $files) {
             $name = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
+            if ($name -ceq "LICENSE") { $name = "LICENSE.txt" }
             $stream = $zip.GetEntry("extension/$name").Open()
             try {
                 if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash $file.FullName).Hash) { throw $name }

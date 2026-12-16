@@ -1,5 +1,11 @@
 # FLC for VS Code
 
+**FLC — Open Source Data Transformation Engine**
+
+*Develop with AI. Execute anywhere.*
+
+An Open Source initiative by Service Well.
+
 Work with Liquid templates inside a FHIR Implementation Guide (IG) workspace. Convert HL7v2, C-CDA, XML, and JSON into FHIR, validate FHIR R4 output against profiles, and convert FHIR to FSH with GoFSH.
 
 ## Requirements

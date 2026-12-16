@@ -1,62 +1,58 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const project = path.resolve(__dirname, '..');
-const notices = new Set(
-    fs.readFileSync(path.join(project, 'THIRD-PARTY-NOTICES.txt'), 'utf8').split(/\r?\n/),
-);
-const required = new Set();
-const supplement = ['FLC for VS Code 1.5.0', 'Engine: Servicewell.Fhir.Liquid.Converter.Tool 1.0.0',
-    'Use the accompanying historical notices for unchanged components. The file-only tool excludes SQL, Azure and ORAS.'];
-const covered = new Set(notices);
+const read = file => fs.readFileSync(path.join(project, file), 'utf8');
 
-for (const lockPath of ['package-lock.json', 'client/package-lock.json', 'server/package-lock.json']) {
-    const lock = JSON.parse(fs.readFileSync(path.join(project, lockPath), 'utf8'));
-    for (const [location, entry] of Object.entries(lock.packages)) {
-        if (location && !entry.dev && entry.version) {
-            const name = location.split('node_modules/').at(-1);
-            const key = '[npm] ' + name + ' ' + entry.version;
-            required.add(key);
-            if (!covered.has(key)) {
-                const dir = path.join(project, path.dirname(lockPath), location);
-                const files = fs.readdirSync(dir).filter(f => /^(license|notice)(\..*)?$/i.test(f));
-                if (!files.length) throw new Error('Review missing license for ' + key);
-                supplement.push('', key, entry.license, entry.resolved);
-                for (const file of files) supplement.push(fs.readFileSync(path.join(dir, file), 'utf8').trim());
-                covered.add(key);
+function checkIndex(file, label, actual) {
+    const lines = read(file).split(/\r?\n/);
+    const listed = new Set(lines.filter(line => line.startsWith(label)));
+    const difference = [...actual].filter(line => !listed.has(line))
+        .concat([...listed].filter(line => !actual.has(line)));
+    if (!actual.size || difference.length) throw new Error('Review ' + file + '\n' + difference.join('\n'));
+}
+
+// esbuild reports code retained after tree shaking. Host-provided modules have no bundled bytes.
+module.exports = function checkBundles(...metafiles) {
+    const actual = new Set();
+    for (const meta of metafiles) {
+        for (const [file, output] of Object.entries(meta.outputs)) {
+            if (!file.endsWith('.js')) continue;
+            for (const [input, data] of Object.entries(output.inputs)) {
+                if (!data.bytesInOutput || !input.includes('node_modules/')) continue;
+                const dir = input.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)[0];
+                const pkg = JSON.parse(read(dir + '/package.json'));
+                actual.add('[npm] ' + pkg.name + ' ' + pkg.version);
             }
         }
     }
-}
+    checkIndex('THIRD-PARTY-NOTICES.txt', '[npm] ', actual);
+    const wasm = fs.readFileSync(path.join(project, 'client/out/sql-wasm.wasm'));
+    const digest = crypto.createHash('sha256').update(wasm).digest('hex');
+    if (!read('THIRD-PARTY-NOTICES.txt').includes('SHA-256 ' + digest)) throw new Error('Review SQL.js WASM notices');
+    console.log('Verified attribution index for ' + actual.size + ' bundled npm packages and SQL.js WASM.');
+};
 
-const engine = path.join(project, 'client/engine');
-const depsPath = path.join(engine, 'Microsoft.Health.Fhir.Liquid.Converter.Tool.deps.json');
-const deps = JSON.parse(fs.readFileSync(depsPath, 'utf8'));
-for (const [id, entry] of Object.entries(deps.targets[deps.runtimeTarget.name])) {
-    if (deps.libraries[id].type !== 'package') {
-        continue;
+if (require.main === module) {
+    const engine = path.join(project, 'client/engine');
+    const deps = JSON.parse(read('client/engine/Microsoft.Health.Fhir.Liquid.Converter.Tool.deps.json'));
+    const actual = new Set();
+    for (const [id, entry] of Object.entries(deps.targets[deps.runtimeTarget.name])) {
+        if (deps.libraries[id].type !== 'package') continue;
+        const assets = ['runtime', 'native', 'resources', 'runtimeTargets'].flatMap(group => Object.keys(entry[group] || {}));
+        if (assets.some(asset => {
+            const parts = asset.split('/');
+            return parts.at(-1) !== '_._' && [asset, parts.slice(-2).join('/'), parts.at(-1)]
+                .some(name => fs.existsSync(path.join(engine, name)));
+        })) actual.add('[NuGet] ' + id.replace('/', ' '));
     }
-    const assets = ['runtime', 'native', 'resources', 'runtimeTargets']
-        .flatMap(group => Object.keys(entry[group] || {}));
-    const shipsAsset = assets.some(asset => {
-        const parts = asset.split('/');
-        const basename = parts.at(-1);
-        return basename !== '_._' && [
-            path.join(engine, asset),
-            path.join(engine, ...parts.slice(-2)),
-            path.join(engine, basename),
-        ].some(candidate => fs.existsSync(candidate));
-    });
-    if (shipsAsset) {
-        const [name, version] = id.split('/');
-        required.add('[NuGet] ' + name + ' ' + version);
-    }
+    checkIndex('client/engine/THIRD-PARTY-NOTICES.txt', '[NuGet] ', actual);
+    fs.mkdirSync(path.join(project, 'client/out'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'client/out/runtime-notices.txt'), [
+        'FLC for VS Code 1.5.0',
+        'Bundled JavaScript and SQL.js WASM terms are in THIRD-PARTY-NOTICES.txt at the extension root.',
+        'FLC CLI 1.0.0 runtime terms are in client/engine/THIRD-PARTY-NOTICES.txt.',
+        ...[...actual].sort(), ''
+    ].join('\n'));
 }
-
-const missing = [...required].filter(line => !covered.has(line));
-if (missing.length) {
-    throw new Error('Update THIRD-PARTY-NOTICES.txt before packaging:\n' + missing.join('\n'));
-}
-fs.mkdirSync(path.join(project, 'client/out'), { recursive: true });
-fs.writeFileSync(path.join(project, 'client/out/runtime-notices.txt'), supplement.join('\n') + '\n');
-console.log('Third-party notices cover all locked npm packages and the redistributed engine assets.');

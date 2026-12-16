@@ -1,0 +1,17 @@
+FLC — Open Source Data Transformation Engine
+Develop with AI. Execute anywhere.
+An Open Source initiative by Service Well.
+
+FLC for VS Code 1.5.0
+
+Copyright 2025 Service Well AB (original Service Well modifications).
+
+Apache License, Version 2.0 applies to material Service Well owns or is authorized to license. Other contributions remain subject to their own terms. See the Apache license and THIRD-PARTY-NOTICES.txt.
+
+Based on the Microsoft FHIR Converter extension. Copyright (c) Microsoft Corporation. All rights reserved. The original code remains under the MIT license in LICENSE-MICROSOFT. Service Well modifications include conversion workflows, validation, editor integration and packaging. Original file and modification notices remain applicable.
+
+The embedded FLC CLI 1.0.0 includes FLC Engine 1.0.0. See client/engine for the Apache text, Microsoft MIT terms, modification notices and third-party runtime licenses.
+
+FLC Agent Skills 1.0.1 includes six Skills and two references. Project author in the Skill metadata: Service Well AB. Revision 6adccce94b45487f9dd5998342f472e299f0da3b. Referenced specifications, software and terminology retain their own terms.
+
+FHIR is a registered trademark of Health Level Seven International. See https://hl7.org/fhir/license.html.

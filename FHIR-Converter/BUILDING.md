@@ -2,7 +2,7 @@
 
 ## Build the local candidate
 
-Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine ced2e93](https://github.com/servicewell/flc-engine/commit/ced2e937356904c0599d367f79c98c798be21e3a). This revision produces Servicewell.Fhir.Liquid.Converter.Tool 1.0.0. The legacy .NET 8 downloader is excluded from installation and packaging. Do not mix its files into the candidate.
+Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine f797a8c](https://github.com/servicewell/flc-engine/commit/f797a8c518753bb306bf9b8dfe47ef6d888ccb72). This revision produces Servicewell.Fhir.Liquid.Converter.Tool 1.0.0. The legacy .NET 8 downloader is excluded from installation and packaging. Do not mix its files into the candidate.
 
 From FHIR-Converter run the following PowerShell commands.
 

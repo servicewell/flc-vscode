@@ -15,6 +15,8 @@ async function build() {
 	const client = await esbuild.build({
 		...shared,
 		entryPoints: ['client/src/extension.ts'],
+		// The package's UMD entry hides require() calls from esbuild. Bundle its ESM entry.
+		alias: { 'jsonc-parser': './client/node_modules/jsonc-parser/lib/esm/main.js' },
 		outfile: 'client/out/extension.js',
 	});
 

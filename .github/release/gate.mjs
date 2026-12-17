@@ -15,16 +15,7 @@ const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value
 const reference = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._/-]{2,99}$/.test(value)
 const hash = data => createHash('sha256').update(data).digest('hex')
 
-// NuGet adds a repository signature. Pin the reviewed registry bytes, not the pre-push ZIP.
-async function checkPublished(id, version, expected) {
-  assert(digest(expected), 'Missing predecessor checksum for ' + id)
-  const url = 'https://api.nuget.org/v3-flatcontainer/' + id + '/' + version + '/' + id + '.' + version + '.nupkg'
-  const response = await fetch(url, { signal: AbortSignal.timeout(60000) })
-  assert(response.ok && hash(Buffer.from(await response.arrayBuffer())) === expected,
-    'Missing or unapproved predecessor ' + id + ' ' + version)
-}
-
-export async function authorize(env, phase, api, checkPackage = checkPublished) {
+export async function authorize(env, phase, api) {
   assert(['stage', 'publish'].includes(phase) && products.has(env.TARGET), 'Unknown release request')
   const file = products.get(env.TARGET)
   const ref = 'refs/heads/' + branch
@@ -39,6 +30,10 @@ export async function authorize(env, phase, api, checkPackage = checkPublished) 
   assert(record.owner === 'servicewell' && record.file === file && record.sha === env.GITHUB_SHA &&
     reference(record.rights) && reference(record.release) && record.rights !== record.release,
     'Missing exact revision, rights-holder clearance or separate release authorization')
+
+  const keys = ['cli', 'engineNet10', 'skills']
+  assert.deepEqual(Object.keys(record.components ?? {}).sort(), keys, 'Wrong component set')
+  assert(keys.every(key => digest(record.components[key])), 'Missing component SHA-256')
 
   const head = await api('/branches/' + encodeURIComponent(branch))
   assert(head.protected === true && head.commit.sha === record.sha, 'Protected branch moved')
@@ -61,7 +56,6 @@ export async function authorize(env, phase, api, checkPackage = checkPublished) 
   assert(policies.total_count === 1 && policies.branch_policies[0].name === branch &&
     policies.branch_policies[0].type === 'branch', 'Allow only the protected release branch')
 
-  await checkPackage('servicewell.flc.mcp', '0.2.0', record.mcpSha256)
   if (phase === 'publish') {
     assert(digest(env.SHA256) && env.ENVIRONMENT_ID === String(protection.id), 'Review target changed')
     const approvals = await api('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals')

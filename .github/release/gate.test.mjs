@@ -21,7 +21,8 @@ function fixture() {
     GITHUB_REPOSITORY_OWNER_ID: '90608236', GITHUB_ACTOR: 'dispatcher', GITHUB_TRIGGERING_ACTOR: 'trigger',
     ENVIRONMENT_ID: '42', SHA256: hash
   }
-  const record = { owner: 'servicewell', sha, file, rights: 'rights-1', release: 'decision-2', mcpSha256: hash }
+  const record = { owner: 'servicewell', sha, file, rights: 'rights-1', release: 'decision-2',
+    components: { engineNet10: hash, cli: hash, skills: hash } }
   const rule = { type: 'required_reviewers', prevent_self_review: true, reviewers: [{ type: 'Team' }] }
   const protection = { name, id: 42, can_admins_bypass: false, protection_rules: [rule],
     deployment_branch_policy: { custom_branch_policies: true } }
@@ -39,20 +40,15 @@ function fixture() {
     if (path === '/actions/runs/88/approvals') return [review]
     throw Error('Unexpected API request')
   }
-  const requests = []
   async function run(phase = 'publish') {
-    return authorize({ ...env, FLC_RELEASE: JSON.stringify(record) }, phase, api, (id, version, digest) => {
-      assert.equal(digest, hash)
-      requests.push(id + '@' + version)
-    })
+    return authorize({ ...env, FLC_RELEASE: JSON.stringify(record) }, phase, api)
   }
-  return { env, record, rule, protection, policy, ci, review, head, requests, run }
+  return { env, record, rule, protection, policy, ci, review, head, run }
 }
 
-test('independent approval is required only after staging', async () => {
+test('Marketplace needs embedded approvals and independent review without public MCP', async () => {
   const f = fixture()
   assert.deepEqual(await f.run(), { file, environmentId: 42 })
-  assert.deepEqual(f.requests, ['servicewell.flc.mcp@0.2.0'])
   f.review.state = 'rejected'
   assert.equal((await f.run('stage')).file, file)
   await assert.rejects(f.run())
@@ -70,6 +66,12 @@ for (const [reason, change] of Object.entries({
   'wrong product': f => { f.record.file += '.extra' },
   'missing rights': f => { delete f.record.rights },
   'missing release decision': f => { delete f.record.release },
+  'unapproved Engine': f => { delete f.record.components.engineNet10 },
+  'invalid component digest': f => { f.record.components.engineNet10 = 'unknown' },
+  'extra component': f => { f.record.components.mcp = hash },
+  'same rights and release record': f => { f.record.rights = f.record.release },
+  'missing Skills': f => { delete f.record.components.skills },
+  'missing CLI': f => { delete f.record.components.cli },
   'failed CI': f => { f.ci.conclusion = 'failure' },
   'CI on different SHA': f => { f.ci.head_sha = 'different' },
   'unavailable reviewer protection': f => { f.protection.protection_rules = [] },
@@ -79,7 +81,6 @@ for (const [reason, change] of Object.entries({
   'open deployment branches': f => { f.protection.deployment_branch_policy = null },
   'additional deployment ref': f => { f.policy.total_count++ },
   'tag matches branch': f => { f.policy.branch_policies[0].type = 'tag' },
-  'unreleased MCP': f => { delete f.record.mcpSha256 },
   'environment replaced': f => { f.env.ENVIRONMENT_ID = '1' },
   'wrong deployment approval': f => { f.review.environments[0].id = 0 },
   'dispatcher approval': f => { f.review.user.login = 'DISPATCHER' },

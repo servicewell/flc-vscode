@@ -76,6 +76,13 @@ jobs:
           $path = "$env:RUNNER_TEMP/vscode-fhir-liquid-converter-1.5.0.vsix"
           ./FHIR-Converter/scripts/Test-Vsix.ps1 -EngineRoot approved-engine -Output $path
           ./.github/release/Test-Archive.ps1 -Archive $path -EngineRoot approved-engine
+      - name: Measure embedded components and enforce production approvals
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+          FLC_RELEASE: ${{ vars.FLC_RELEASE }}
+        run: |
+          ./.github/release/Test-Components.ps1 -Archive "$env:RUNNER_TEMP/vscode-fhir-liquid-converter-1.5.0.vsix" -RequireApproval:($env:TARGET -ceq 'vscode')
       - name: Record verified SHA-256 checksums
         id: hash
         shell: bash
@@ -143,6 +150,12 @@ jobs:
           SHA256: ${{ needs.verify.outputs.sha256 }}
           ENVIRONMENT_ID: ${{ needs.verify.outputs.environment_id }}
         run: node .github/release/gate.mjs publish
+      - name: Recompute approved component hashes from the downloaded archive
+        shell: pwsh
+        env:
+          FILE: ${{ steps.approved.outputs.file }}
+          FLC_RELEASE: ${{ vars.FLC_RELEASE }}
+        run: ./.github/release/Test-Components.ps1 -Archive "verified/$env:FILE" -RequireApproval
       - name: Publish the approved VSIX with locked @vscode/vsce 4.1.1 and OIDC
         working-directory: .github/release
         run: |

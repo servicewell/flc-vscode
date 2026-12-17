@@ -277,6 +277,35 @@ for (const edit of ['unsaved', 'saved']) {
   });
 }
 
+for (const [edit, change] of Object.entries({
+  disabled: examples => { examples.enabled = false; },
+  manual: examples => { examples.autoGenerateOnTransform = false; },
+  folder: examples => { examples.outputExamplesFolder = 'elsewhere'; },
+  input: examples => { examples.generateExampleFrom[0].input = 'different.hl7'; },
+  output: examples => { examples.generateExampleFrom[0].output = 'Other.fsh'; },
+  title: examples => { examples.generateExampleFrom[0].title = 'New title'; }
+})) {
+  test('GoFSH rechecks the saved mapping before the watcher fires (' + edit + ')', async t => {
+    const h = host(t);
+    h.examples.generateExampleFrom = [{ ...mapping }];
+    h.workspace.isTrusted = true;
+    h.refresh();
+    const output = path.join(h.root, 'input/fsh/Example.fsh');
+    await saveExample(h.root, output, 'Instance: Existing');
+    let attempted = false;
+    h.gofsh.saveExample = (...args) => {
+      attempted = true;
+      change(h.examples);
+      return saveExample(...args);
+    };
+    await h.transform();
+    assert.ok(attempted);
+    assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Existing');
+    assert.deepEqual(fs.readdirSync(path.dirname(output)), ['Example.fsh']);
+    assert.deepEqual(h.notices, []);
+  });
+}
+
 for (const edit of ['saved', 'created', 'deleted', 'dirty alias']) {
   test('GoFSH preserves a target changed during generation (' + edit + ')', async t => {
     const h = host(t, edit === 'dirty alias' ? 'darwin' : process.platform);

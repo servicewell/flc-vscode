@@ -29,7 +29,7 @@ import { DataFshLink, SettingManager } from '../../core/settings/settings-manage
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
-type Generation = { key: string; revision: string | null };
+type Generation = { key: string; revision: string | null; mapping: string };
 const generations = new Map<string, Generation>();
 const saves = new Map<string, Promise<boolean>>();
 let available: Promise<GoFsh | undefined>;
@@ -109,7 +109,12 @@ function mappingFor(input: string) {
 	const config = configuration();
 	const link: DataFshLink = config?.links.find(item =>
 		!path.relative(path.resolve(config.root, item.input), input));
-	return { config, link };
+	// Snapshot just this mapping. Other examples may change independently.
+	const mapping = link && JSON.stringify([
+		config.root, config.examples.autoGenerateOnTransform, config.examples.outputExamplesFolder,
+		config.examples.removeDuplicates, link.input, link.output, link.title, link.description
+	]);
+	return { config, link, mapping };
 }
 
 function outputKey(output: string) {
@@ -128,8 +133,8 @@ function outputKey(output: string) {
 	return output;
 }
 
-function reserve(output: string) {
-	const generation = { key: outputKey(output), revision: exampleRevision(output) };
+function reserve(output: string, mapping: string) {
+	const generation = { key: outputKey(output), revision: exampleRevision(output), mapping };
 	generations.set(generation.key, generation);
 	return generation;
 }
@@ -137,9 +142,9 @@ function reserve(output: string) {
 // Reserve before the Engine or editor can yield to another transformation.
 export function beginFhirTransformation(input: string): Generation | undefined {
 	try {
-		const { config, link } = mappingFor(input);
+		const { config, link, mapping } = mappingFor(input);
 		if (link && config.examples.autoGenerateOnTransform === true) {
-			return reserve(examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output));
+			return reserve(examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output), mapping);
 		}
 	} catch {
 		// Optional mapping errors are handled by generate and must not interrupt conversion.
@@ -180,7 +185,7 @@ function dirty(file: string) {
 
 async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
 	try {
-		const { config, link } = mappingFor(input);
+		const { config, link, mapping } = mappingFor(input);
 		if (automatic) {
 			if (!link) return;
 			results.set(path.resolve(file), input);
@@ -191,9 +196,9 @@ async function generate(file: string, input: string, automatic: boolean, generat
 			return;
 		}
 		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
-		if (!automatic) generation = reserve(output);
+		if (!automatic) generation = reserve(output, mapping);
 		const key = outputKey(output);
-		if (!generation || generations.get(key) !== generation) return;
+		if (!generation || generations.get(key) !== generation || generation.mapping !== mapping) return;
 		const detection = available;
 		const tool = await detection;
 		if (generations.get(key) !== generation) return;
@@ -213,9 +218,10 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
-		// A save clears isDirty, so compare the actual source again at publication.
+		// A save clears isDirty and can precede the config watcher. Re-read both at publication.
 		const stillCurrent = () => generations.get(key) === generation && vscode.workspace.isTrusted &&
-			detection === available && !dirty(file) && !dirty(output) && readFileSync(file, 'utf8') === json;
+			detection === available && !dirty(file) && !dirty(output) && readFileSync(file, 'utf8') === json &&
+			mappingFor(input).mapping === generation.mapping;
 		const save = saveExample(config.root, output, fsh, generation.revision, stillCurrent);
 		saves.set(key, save);
 		try {

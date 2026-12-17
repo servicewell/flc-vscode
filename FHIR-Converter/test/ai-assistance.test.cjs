@@ -35,6 +35,22 @@ test('dirty destinations include files and Skill descendants through a workspace
   assert.equal(touchesDestination(skill, path.join(alias, 'other.md')), false);
 });
 
+test('a linked workspace root accepts documents but rejects linked subdirectories', async t => {
+  const root = await workspace(t);
+  const links = await workspace(t);
+  const alias = path.join(links, 'project');
+  await fs.symlink(root, alias, 'junction');
+  const write = target => applyPlan(alias, {
+    changes: [{ kind: 'document', target, after: Buffer.from('new') }], changelog: []
+  });
+  await write('AGENTS.md');
+  assert.equal(await fs.readFile(path.join(root, 'AGENTS.md'), 'utf8'), 'new');
+  const outside = await workspace(t);
+  await fs.symlink(outside, path.join(root, 'docs'), 'junction');
+  await assert.rejects(write('docs/CLAUDE.md'), /Unsafe output directory/);
+  assert.deepEqual(await fs.readdir(outside), []);
+});
+
 test('a changed destination parent stops publication and cleanup through a link', async t => {
   const root = await workspace(t);
   const outside = await workspace(t);

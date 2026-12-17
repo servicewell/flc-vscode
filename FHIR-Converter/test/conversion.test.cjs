@@ -68,15 +68,15 @@ for (const diff of [false, true]) {
     class TabInputText { constructor(uri) { this.uri = uri; } }
     class TabInputTextDiff { constructor(original, modified) { Object.assign(this, { original, modified }); } }
     const tabs = [{ input: new TabInputText('notes') }, { input: new TabInputTextDiff('other', 'output') }];
-    const closed = [];
+    const closed = [], logs = [], warnings = [];
     const window = {
       tabGroups: { all: [{ viewColumn: 3, tabs }], close: tab => closed.push(tab) },
       createStatusBarItem: () => ({ show() {}, hide() {} }),
-      showTextDocument() {}, showWarningMessage() {}
+      showTextDocument() {}, showWarningMessage(message) { warnings.push(message); }
     };
     let exists = true;
     const converter = {
-      convert: () => ({ resultFile: 'output', validationErrorMessage: exists ? undefined : 'invalid' }),
+      convert: () => ({ resultFile: 'output', validationErrorMessage: exists ? undefined : 'invalid sensitive-field-value' }),
       getHistory: () => ['output', 'original']
     };
     const settings = { getWorkspaceState: key => key, getWorkspaceConfiguration: key => key === 'enableDiffView' && diff };
@@ -91,7 +91,7 @@ for (const diff of [false, true]) {
       },
       '../../core/globals': { globals: { settingManager: settings } },
       '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
-      '../../extension': { logChannel: { appendLine() {} } },
+      '../../extension': { logChannel: { appendLine(line) { logs.push(line); } } },
       '../../i18n/localize': { default: key => key },
       '../common/diagnostic/used-segments-diagnostic': { clearDiagnostics() {} },
       '../common/file-dialog/file-dialog-interaction': { getUnsavedFiles: () => [], isDirtyFile: () => false },
@@ -112,6 +112,8 @@ for (const diff of [false, true]) {
     tabs.unshift({ ...output, isDirty: true }, { ...output, isPinned: true });
     exists = false;
     await convertCommand(true, true);
+    assert.match(warnings.at(-1), /invalid sensitive-field-value/);
+    assert.deepEqual(logs, ['message.outputValidationErrorFromEngine']);
     assert.equal(closed.length, 1);
     assert.equal(closed[0], output);
     assert.equal(started.length, 2);

@@ -1,5 +1,5 @@
 // Copyright Service Well AB. Licensed under Apache-2.0.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 
 // Check each path component before creating the next. Keep directory identity
@@ -11,7 +11,7 @@ export function outputDirectory(root: string, parent: string) {
 	}
 	const base = realpathSync.native(root);
 	let directory = base;
-	for (const part of path.relative(root, parent).split(path.sep).filter(Boolean)) {
+	for (const part of relative.split(path.sep).filter(Boolean)) {
 		directory = path.join(directory, part);
 		try { mkdirSync(directory); } catch (error) {
 			if (error.code !== 'EEXIST') throw error;
@@ -20,13 +20,16 @@ export function outputDirectory(root: string, parent: string) {
 	}
 	const original = lstatSync(directory, { bigint: true });
 	const check = () => {
-		const current = lstatSync(parent, { bigint: true });
+		// The selected workspace can itself be a link. Never accept one below it.
+		const current = relative ? lstatSync(parent, { bigint: true }) : statSync(root, { bigint: true });
 		if (!current.isDirectory() || current.ino !== original.ino || current.dev !== original.dev ||
 			path.relative(directory, realpathSync.native(parent))) throw new Error('Output directory changed');
 	};
 	check();
 	// Linux exposes descriptor-relative paths to Node through procfs.
-	if (process.platform !== 'linux') return { directory: parent, check, close() {} };
+	if (process.platform !== 'linux') {
+		return { directory: lstatSync(root).isSymbolicLink() ? directory : parent, check, close() {} };
+	}
 	const fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 	try {
 		const bound = fstatSync(fd, { bigint: true });

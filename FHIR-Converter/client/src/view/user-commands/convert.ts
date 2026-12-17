@@ -124,9 +124,11 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 			}
 		}
 
-		if (result.validationErrorMessage) { 
-			logChannel.appendLine(result.validationErrorMessage);
-			vscode.window.showWarningMessage(localize('message.outputValidationErrorFromEngine') + ' ' + result.validationErrorMessage);			
+		if (result.validationErrorMessage) {
+			// Validation details can contain resource values. Keep them out of the Output log.
+			const message = localize('message.outputValidationErrorFromEngine');
+			logChannel.appendLine(message);
+			vscode.window.showWarningMessage(message + ' ' + result.validationErrorMessage);
 		} else if (fs.existsSync(result.resultFile)) {
 			await onFhirResult(dataFile, result.resultFile, generation);
 		}

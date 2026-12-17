@@ -1,6 +1,5 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 
 const project = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(project, file), 'utf8');
@@ -23,15 +22,20 @@ module.exports = function checkBundles(...metafiles) {
                 if (!data.bytesInOutput || !input.includes('node_modules/')) continue;
                 const dir = input.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)[0];
                 const pkg = JSON.parse(read(dir + '/package.json'));
+                if (['gofsh', 'fsh-sushi', 'sql.js', 'fhir-package-loader'].includes(pkg.name)) {
+                    throw new Error('Unexpected bundled FSH dependency: ' + pkg.name);
+                }
                 actual.add('[npm] ' + pkg.name + ' ' + pkg.version);
             }
         }
     }
     checkIndex('THIRD-PARTY-NOTICES.txt', '[npm] ', actual);
-    const wasm = fs.readFileSync(path.join(project, 'client/out/sql-wasm.wasm'));
-    const digest = crypto.createHash('sha256').update(wasm).digest('hex');
-    if (!read('THIRD-PARTY-NOTICES.txt').includes('SHA-256 ' + digest)) throw new Error('Review SQL.js WASM notices');
-    console.log('Verified attribution index for ' + actual.size + ' bundled npm packages and SQL.js WASM.');
+    const notices = read('THIRD-PARTY-NOTICES.txt');
+    const referenced = new Set((notices.match(/^Texts .+$/gm) || []).flatMap(line => line.slice(6).split(', ')));
+    const texts = new Set([...notices.matchAll(/^--- (T\d+) ---$/gm)].map(match => match[1]));
+    if (!texts.size || referenced.size !== texts.size || [...referenced].some(id => !texts.has(id)) ||
+        !notices.includes('Copyright (c) 2012-2016 GitHub, Inc.')) throw new Error('Review bundled license texts and artwork credits');
+    console.log('Verified attribution index for ' + actual.size + ' bundled npm packages.');
 };
 
 if (require.main === module) {
@@ -51,7 +55,7 @@ if (require.main === module) {
     fs.mkdirSync(path.join(project, 'client/out'), { recursive: true });
     fs.writeFileSync(path.join(project, 'client/out/runtime-notices.txt'), [
         'FLC for VS Code 1.5.0',
-        'Bundled JavaScript and SQL.js WASM terms are in THIRD-PARTY-NOTICES.txt at the extension root.',
+        'Bundled JavaScript terms are in THIRD-PARTY-NOTICES.txt at the extension root.',
         'FLC CLI 1.0.0 runtime terms are in client/engine/THIRD-PARTY-NOTICES.txt.',
         ...[...actual].sort(), ''
     ].join('\n'));

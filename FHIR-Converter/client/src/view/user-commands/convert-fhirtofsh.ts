@@ -18,150 +18,123 @@
  * limitations under the License.
  */
 
-import * as fs from 'fs';
-import * as gofsh from 'gofsh';
-import * as path from 'path';
-import { fileURLToPath } from 'url';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import * as engineConstants from '../../core/common/constants/engine';
-import { globals } from '../../core/globals';
-import { logChannel } from '../../extension';
-import localize from '../../i18n/localize';
-import * as interaction from '../common/file-dialog/file-dialog-interaction';
+import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
+import { examplePath, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
+import { DataFshLink, SettingManager } from '../../core/settings/settings-manager';
 
-export async function convertFhirToFshCommand(uri?: vscode.Uri) {
+const contextKey = ConfigurationSection + '.gofshAvailable';
+const results = new Map<string, string>();
+let available: Promise<GoFsh | undefined>;
 
-	logChannel.show(true);
-
-	// Add conversion bar
-	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
-	conversionBar.text = '$(sync~spin) Converting...';
-	conversionBar.show();
-
-	await vscode.window.withProgress(
-		{
-			location: vscode.ProgressLocation.Notification,
-			title: 'Converting FHIR to FSH...',
-			cancellable: false
-		},
-		async (progress) => {
-			try {
-				const unsavedTemplates = interaction.getUnsavedFiles(engineConstants.TemplateFileExt);
-				if (unsavedTemplates.length > 0) {
-					await interaction.askSaveFiles(
-						unsavedTemplates,
-						localize('message.saveTemplatesBeforeRefresh'),
-						localize('message.save'),
-						localize('message.ignore')
-					);
-				}
-
-				let fhirDoc: vscode.TextDocument | undefined;
-	
-				if (vscode.window.activeTextEditor) {
-					fhirDoc = vscode.window.activeTextEditor.document;
-				} else if (uri) {
-					fhirDoc = await vscode.workspace.openTextDocument(uri);
-				}
-
-				if (!fhirDoc) {
-					vscode.window.showErrorMessage('No active or selected FHIR file found for conversion.');
-					return;
-				}
-	
-				const fhirJson = fhirDoc.getText();
-				logChannel.appendLine(`Using file: ${fhirDoc.uri.fsPath}`);
-				logChannel.appendLine(`FHIR JSON length: ${fhirJson.length}`);
-
-				const results = await gofsh.gofshClient.fhirToFsh([fhirJson]);
-
-				// Handle goFSH errors
-				if (results.errors && results.errors.length > 0) {
-					logChannel.appendLine(`Errors (${results.errors.length}):`);
-					results.errors.forEach((e) => logChannel.appendLine(`❌ ${JSON.stringify(e, null, 2)}`));
-					vscode.window.showErrorMessage(`FHIR to FSH conversion encountered ${results.errors.length} error(s). See output for details.`);
-					return;
-				}
-				
-				// Handle goFSH warnings
-				if (results.warnings && results.warnings.length > 0) {
-					logChannel.appendLine(`Warnings (${results.warnings.length}):`);
-					results.warnings.forEach((w) => logChannel.appendLine(`⚠️ ${JSON.stringify(w, null, 2)}`));
-					vscode.window.showWarningMessage(`FHIR to FSH conversion completed with ${results.warnings.length} warning(s).`);
-				}
-
-				if (!results || !results.fsh || results.fsh.toString().length === 0) {
-					vscode.window.showWarningMessage('Conversion completed, but no FSH output was generated.');
-					logChannel.appendLine('Conversion returned empty FSH result.');
-					return;
-				}
-				
-				// Conversion OK - get Fsh result
-				const fshResult = results.fsh.toString();
-				logChannel.appendLine(`FSH result received (${fshResult.length} chars)`);
-				
-				progress.report({ message: 'Opening FSH result...' });
-
-				let fshDoc = await applySettingsConfiguraitions(fshResult);
-	
-				await vscode.window.showTextDocument(fshDoc, {
-					viewColumn: vscode.ViewColumn.Four
-				});
-			} catch (err: any) {
-				const msg = `Error during conversion: ${err.message}`;
-				logChannel.appendLine(msg);
-				vscode.window.showErrorMessage(msg);
-			} finally {
-				conversionBar.hide();
-			}
-		}
-	);
+function configuration() {
+	const folder = vscode.workspace.workspaceFolders?.[0];
+	if (!vscode.workspace.isTrusted || folder?.uri.scheme !== 'file') return;
+	const root = folder.uri.fsPath;
+	const examples = SettingManager.readConfig(root)?.includeInIG?.examples;
+	if (examples?.enabled !== true || !Array.isArray(examples.generateExampleFrom)) return;
+	const links = examples.generateExampleFrom.filter(link =>
+		typeof link?.input === 'string' && link.input && typeof link.output === 'string' && link.output);
+	if (!links.length) return;
+	return { root, examples, links };
 }
 
-async function applySettingsConfiguraitions(fshResult: string): Promise<vscode.TextDocument> {
-		const examples = globals.settingManager.configSettings?.includeInIG?.examples;
-		//Check if we have examples configurated
-		if (examples && examples.enabled){
-			logChannel.appendLine(`Examples are enabled in config...`)
-			const workspaceFolders = vscode.workspace.workspaceFolders;
-			if (!workspaceFolders || workspaceFolders.length === 0)
-				throw new Error("No folder is oppened");
-	
-			const rootPath = workspaceFolders[0].uri.fsPath
-			let sourceDataUri = fileURLToPath(vscode.window.visibleTextEditors.find(x => x.viewColumn === vscode.ViewColumn.One).document.uri.toString());
-			logChannel.appendLine(`Source path: ${sourceDataUri}`);					
-			let exampleLink = examples?.generateExampleFrom?.find(x => path.join(rootPath, x.input) === sourceDataUri);
-			if (exampleLink && exampleLink.output) {
-				logChannel.appendLine(`We have examples configurated to work with...`);
-				let filePath: string;
-				if (path.isAbsolute(exampleLink.output)){
-					filePath = exampleLink.output;
-				}
-				else {
-					filePath = path.join(rootPath, examples.outputExamplesFolder ?? "", exampleLink.output);
-				}
-				
-				let result = fshResult;
-				let index = result.indexOf("Usage: #example");
-				if (index !== -1) {
-					if (exampleLink.description)
-						result = `${result.slice(0, index)}Description: "${exampleLink.description}"\n${result.slice(index)}`;
-					if (exampleLink.title)
-						result = `${result.slice(0, index)}Title: "${exampleLink.title}"\n${result.slice(index)}`;
-				}
-				else if (exampleLink.title || exampleLink.description && index === -1)
-					throw new Error("The fsh isn't an \"#example\" so the title or description won't be applied")
-				fs.writeFileSync(filePath, result, "utf8")
-				return await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-			}
-			else {
-				logChannel.appendLine(`No match with source: ${sourceDataUri} in ${rootPath}`);	
-			}
-		}
-		else{
-			return await vscode.workspace.openTextDocument({
-					content: fshResult,
-					language: 'plaintext'
-				});
-		}
+async function detect() {
+	if (!configuration()) return;
+	const configured = vscode.workspace.getConfiguration(ConfigurationSection).get<string>('gofshPath', '');
+	const roots = vscode.workspace.workspaceFolders.map(folder => folder.uri.fsPath);
+	const tool = await resolveGoFsh(configured, roots);
+	if (tool && await probeGoFsh(tool)) return tool;
+}
+
+function refresh() {
+	const pending = detect().catch(() => undefined);
+	available = pending;
+	void pending.then(tool => {
+		if (pending === available) return vscode.commands.executeCommand('setContext', contextKey, !!tool);
+	});
+}
+
+// Returning to VS Code after installing or removing the CLI should update the menus.
+// Avoid spawning another version probe every time the window regains focus.
+async function recheck() {
+	const tool = await available;
+	if (!tool) return refresh();
+	try {
+		await Promise.all([tool.command, ...tool.args].map(file => fs.access(file)));
+	} catch {
+		refresh();
 	}
+}
+
+export function registerExampleGeneration(context: vscode.ExtensionContext) {
+	const watcher = vscode.workspace.createFileSystemWatcher('**/flc-config.yaml');
+	context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh),
+		vscode.workspace.onDidGrantWorkspaceTrust(refresh),
+		vscode.workspace.onDidChangeWorkspaceFolders(() => { results.clear(); refresh(); }),
+		vscode.workspace.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration(ConfigurationSection + '.gofshPath')) refresh();
+		}),
+		vscode.window.onDidChangeWindowState(state => { if (state.focused) void recheck(); }));
+	refresh();
+}
+
+// Associate the Engine's output with the actual input, independently of selection and editor layout.
+export async function onFhirResult(input: string, result: string) {
+	if (path.extname(result).toLowerCase() !== '.json') return;
+	await generate(result, input, true);
+}
+
+export async function convertFhirToFshCommand(uri?: vscode.Uri) {
+	const file = uri ?? vscode.window.activeTextEditor?.document.uri;
+	if (file?.scheme !== 'file' || path.extname(file.fsPath).toLowerCase() !== '.json') {
+		vscode.window.showWarningMessage('Select a saved FHIR JSON result for a configured IG example.');
+		return;
+	}
+	await generate(file.fsPath, results.get(path.resolve(file.fsPath)) ?? file.fsPath, false);
+}
+
+function dirty(file: string) {
+	return vscode.workspace.textDocuments.some(doc =>
+		doc.isDirty && doc.uri.scheme === 'file' && !path.relative(doc.uri.fsPath, file));
+}
+
+async function generate(file: string, input: string, automatic: boolean) {
+	try {
+		const config = configuration();
+		const link: DataFshLink = config?.links.find(item =>
+			!path.relative(path.resolve(config.root, item.input), input));
+		if (automatic) {
+			if (!link) return;
+			results.set(path.resolve(file), input);
+			if (config.examples.autoGenerateOnTransform !== true) return;
+		}
+		if (!link) {
+			vscode.window.showWarningMessage('Enable IG examples in a trusted workspace and select a result matching generateExampleFrom.');
+			return;
+		}
+		const detection = available;
+		const tool = await detection;
+		if (!tool) {
+			if (!automatic) vscode.window.showWarningMessage('IG example generation needs GoFSH on PATH or a valid gofshPath setting.');
+			return;
+		}
+		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
+		if (dirty(file) || dirty(output)) {
+			vscode.window.showWarningMessage('Save your FHIR result and FSH example before generating the IG example.');
+			return;
+		}
+		const json = await fs.readFile(file, 'utf8');
+		if (!vscode.workspace.isTrusted || detection !== available) return;
+		const fsh = await generateExample(tool, json, link);
+		if (!vscode.workspace.isTrusted || dirty(output) || detection !== available) return;
+		await saveExample(config.root, output, fsh);
+		if (!automatic) await vscode.window.showTextDocument(vscode.Uri.file(output), { viewColumn: vscode.ViewColumn.Four });
+	} catch {
+		// CLI errors may contain resource content. Do not copy them to telemetry or the output channel.
+		vscode.window.showWarningMessage('FLC could not generate the IG example. Check the mapped paths, FHIR JSON and external GoFSH installation.');
+		refresh();
+	}
+}

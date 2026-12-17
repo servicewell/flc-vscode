@@ -83,6 +83,7 @@ for (const diff of [false, true]) {
     const { convertCommand } = load('client/out/view/user-commands/convert.js', {
       vscode: { window, TabInputText, TabInputTextDiff, Uri: { file: f => f }, ViewColumn: { Three: 3 }, StatusBarAlignment: {} },
       fs: { existsSync: () => exists },
+      './convert-fhirtofsh': { onFhirResult() {} },
       '../../core/globals': { globals: { settingManager: settings } },
       '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
       '../../extension': { logChannel: { appendLine() {} } },
@@ -188,7 +189,8 @@ function extensionFixture(eager = false, root) {
     './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
     './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
     './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
-    ...Object.fromEntries(['convert-fhirtofsh',
+    './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {} },
+    ...Object.fromEntries([
       'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
   }, console, code);
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });

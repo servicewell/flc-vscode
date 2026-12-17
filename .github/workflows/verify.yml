@@ -77,6 +77,9 @@ jobs:
           else { node test/run-packaged.cjs "$dir/extension" }
           if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" --standalone }
           else { node test/run-packaged.cjs "$dir/extension" --standalone }
+          $env:FLC_TEST_GOFSH = (Resolve-Path test/fixture-gofsh.cjs).Path
+          if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" --gofsh }
+          else { node test/run-packaged.cjs "$dir/extension" --gofsh }
       - name: Exercise extension host and language server
         working-directory: FHIR-Converter
         run: |

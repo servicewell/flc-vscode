@@ -20,6 +20,8 @@ FLC for VS Code bundles native Agent Skills for GitHub Copilot, Claude Code and 
 
 Use **With profile validation** to validate FHIR R4 output against the profiles declared in `meta.profile`. The bundled Firely validator resolves profiles from a local FHIR package cache. See the [extension guide](FHIR-Converter/README.md) for setup, batch conversion, and cache settings.
 
+For manual FHIR JSON and FSH conversion, we recommend the optional [HL7 FSH Language Support extension](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh). [Automated IG examples](FHIR-Converter/README.md#generate-examples-for-an-ig) can use a separate GoFSH CLI. Both tools are optional.
+
 ## Development
 
 See [Build and package the VSIX](FHIR-Converter/BUILDING.md) to build the extension from source. Use the [issue tracker](https://github.com/servicewell/flc-vscode/issues) to report bugs or discuss changes.

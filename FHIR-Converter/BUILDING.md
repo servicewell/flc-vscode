@@ -20,7 +20,15 @@ The check restores the public shipping graph, builds and inspects the actual NuG
 
 ## Dependency verification
 
-The client pins patched tar and rimraf through npm overrides. The bundle adapts the archive stream used by fhir-package-loader and the cleanup callback used by temp. Recheck these adapters on dependency updates. The production audits cover installed dependencies. Keep the GoFSH WASM asset beside the client bundle. The matrix loads the extracted VSIX and requires an actual conversion and FSH result. GoFSH resolves FHIR definitions using its local cache and public package servers. Use synthetic data.
+The build verifies the attribution index against the JavaScript bytes retained by esbuild and checks the approved Service Well icon. It rejects the GoFSH and SQL.js dependency chain and packaged WASM. The historical Octicons credit is retained separately from the current npm inventory. The Engine, Skills and archived contributions still require distribution review.
+
+The Windows, Linux and macOS matrix runs the extracted VSIX with an empty extension directory and a deliberately absent CLI in IG and standalone workspaces. A third run uses a deterministic external CLI fixture. For a real CLI check set `FLC_TEST_GOFSH` to the absolute path of a reviewed GoFSH installation and run `node test/run-packaged.cjs <extracted-extension-directory> --gofsh`. Optionally set `FLC_TEST_R4_PACKAGE` to the public `hl7.fhir.r4.core#4.0.1` directory to seed the disposable test cache. Audit that installation separately. The FLC production audits cover only the three FLC npm projects.
+
+## Why IG automation uses a CLI
+
+[HL7's documented commands](https://github.com/FHIR/vscode-fsh#conversion-from-fhir-json-to-fsh-and-from-fsh-to-fhir-json) open in-memory editors. The 1.19.1 public documentation does not specify a return value for automation. FLC neither imports extension internals nor reads virtual results.
+
+An upstream contribution could expose a documented, versioned [extension API](https://code.visualstudio.com/api/references/vscode-api#Extension) that accepts FHIR JSON, conversion options and a cancellation token, and returns FSH text with structured warnings and errors without opening an editor. Specify FHIR versions, package resolution and network behavior. Test successful examples, failures, cancellation and headless use in the extension host. Once released, FLC could detect that API at runtime and use it in place of GoFSH where supported. FLC would still own input matching, metadata and output files. Retain the CLI for users without a compatible companion until support requirements change.
 
 ## Run tests
 

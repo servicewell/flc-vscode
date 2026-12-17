@@ -1,5 +1,7 @@
 ## 1.5.0
 
+- Recommend HL7 FSH Language Support for manual conversions. Keep the existing FLC command ID for mapped IG examples with the optional GoFSH CLI. Remove bundled GoFSH, SQL.js and WASM.
+- Preserve the approved Service Well icon and correct the historical GitHub Octicons attribution.
 - Bundle six versioned FLC Agent Skills for Copilot, Claude Code and Codex.
 - Add the AI Assistance view for previewing and installing Skills, inspecting versions and refreshing project context.
 - Adopt the audited, file-only FLC CLI 1.0.0 for JSON and XML. The extension host requires .NET 10.0.16 or a newer 10.0 patch. Package administration belongs to FLC Server.

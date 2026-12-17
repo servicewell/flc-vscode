@@ -29,9 +29,13 @@ try {
     & "$engine/build/Test-RuntimePackage.ps1" -Archive $Output -Assets "$engine/src/$tool/obj/project.assets.json" -Prefix extension/client/engine/ -Name $tool -Published "$stage/publish"
     $zip = [IO.Compression.ZipFile]::OpenRead($Output)
     try {
+        if ($zip.Entries.FullName -match '\.wasm$|/(gofsh|sql[.-](js|wasm)|fsh-sushi)(/|\.|$)') { throw 'Unexpected FSH runtime or WASM' }
+        if ((Get-FileHash assets/servicewell_logo_small.png).Hash -ne '29BC7CF335A7BBFA56913C3FB4F743BF5AC353689BD6328B0E04ECF91E00C3C2') {
+            throw 'Review approval for the changed Service Well logo'
+        }
         $skills = @(Get-ChildItem agent-skills -Recurse -File)
         if ($skills.Count -ne 8) { throw 'Expected six Skills and two references' }
-        $files = $skills + @(Get-Item client/out/extension.js,client/out/sql-wasm.wasm,server/out/server.js,LICENSE,LICENSE-MICROSOFT,NOTICE,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
+        $files = $skills + @(Get-Item assets/servicewell_logo_small.png,client/out/extension.js,server/out/server.js,LICENSE,LICENSE-MICROSOFT,NOTICE,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
         foreach ($file in $files) {
             $name = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
             if ($name -ceq "LICENSE") { $name = "LICENSE.txt" }

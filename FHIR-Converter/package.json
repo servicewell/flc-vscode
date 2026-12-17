@@ -42,7 +42,8 @@
 		"onCommand:vscode-fhir-liquid-converter.batchConvert",
 		"onCommand:vscode-fhir-liquid-converter.selectTemplate",
 		"onCommand:vscode-fhir-liquid-converter.selectData",
-		"workspaceContains:**/*.liquid"
+		"workspaceContains:**/*.liquid",
+		"workspaceContains:flc-config.yaml"
 	],
 	"main": "./client/out/extension.js",
 	"capabilities": {
@@ -103,7 +104,8 @@
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-				"title": "FLC: Convert to FSH"
+				"title": "FLC: Generate IG example (FSH)",
+				"enablement": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectTemplate",
@@ -133,6 +135,10 @@
 				{
 					"command": "vscode-fhir-liquid-converter.selectData",
 					"when": "false"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				}
 			],
 			"explorer/context": [
@@ -143,7 +149,7 @@
 				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
-					"when": "resourceExtname == .json"
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.batchConvert",
@@ -169,7 +175,7 @@
 				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
-					"when": "resourceExtname == .json"
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				}
 			],
 			"vscode-fhir-liquid-converter.converterSubmenu": [
@@ -226,6 +232,12 @@
 					"type": "string",
 					"default": "",
 					"description": "The path to the folder the FHIR cache is saved in. Leave empty to use the default cache."
+				},
+				"vscode-fhir-liquid-converter.gofshPath": {
+					"type": "string",
+					"scope": "machine",
+					"default": "",
+					"description": "Absolute path to the optional GoFSH CLI for IG examples. Leave empty to search PATH on the extension host. Requires a trusted workspace."
 				}
 			}
 		}
@@ -239,7 +251,7 @@
 		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
-		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/package-loader.test.cjs",
+		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs",
 		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile:emit && npm run bundle",

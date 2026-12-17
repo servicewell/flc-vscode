@@ -29,7 +29,8 @@ gofsh/**
 scripts/**
 engine-tmp/**
 
-# The two entry points are bundled. Keep the separately loaded sql.js WASM.
+# Exclude stale assets from older builds as well as installed dependencies.
+**/*.wasm
 client/node_modules/**
 server/node_modules/**
 **/*.tsbuildinfo

@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 exports.run = async () => {
     const ext = vscode.extensions.getExtension('servicewell.vscode-fhir-liquid-converter');
     assert.ok(ext, 'Marketplace identity must be discoverable');
-    assert.ok(Number(process.versions.node.split('.')[0]) >= 22, 'The bundled tar requires a Node 22+ extension host');
+    assert.ok(Number(process.versions.node.split('.')[0]) >= 22, 'Expected a Node 22+ extension host');
     console.log('Extension host Node', process.versions.node);
+    assert.equal(vscode.extensions.getExtension('FHIR-Shorthand.vscode-fsh'), undefined);
+    assert.ok(!ext.packageJSON.extensionDependencies && !ext.packageJSON.extensionPack);
     await ext.activate();
     assert.equal(ext.isActive, true);
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
@@ -27,10 +29,19 @@ exports.run = async () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, files[0]), 'utf8')),
         { resourceType: 'Patient', id: 'synthetic', active: false });
     console.log('PASS packaged activation and synthetic conversion', standalone ? 'standalone' : 'IG');
-    const result = await vscode.workspace.openTextDocument(path.join(out, files[0]));
-    await vscode.window.showTextDocument(result);
-    await run('convertFhirToFsh');
-    const fsh = vscode.workspace.textDocuments.find(doc => doc.isUntitled && doc.getText().includes('InstanceOf: Patient'));
-    assert.ok(fsh, 'The bundled GoFSH command must produce a Patient instance');
-    console.log('PASS bundled FHIR to FSH');
+    const example = path.join(root, 'input/fsh/examples/Example & Patient.fsh');
+    const withCli = process.env.FLC_EXPECT_EXAMPLE === 'yes';
+    if (withCli) {
+        const text = fs.readFileSync(example, 'utf8');
+        assert.match(text, /InstanceOf: Patient/);
+        assert.match(text, /Title: "Patient example"\r?\nDescription: "Synthetic patient"\r?\nUsage: #example/);
+        fs.unlinkSync(example);
+        await run('convertFhirToFsh', path.relative(root, path.join(out, files[0])));
+        assert.equal(fs.readFileSync(example, 'utf8'), text);
+        console.log('PASS automatic and explicit mapped IG generation via external CLI');
+    } else {
+        assert.equal(fs.existsSync(example), false);
+        assert.ok(!fs.existsSync(vscode.workspace.getConfiguration('vscode-fhir-liquid-converter').get('gofshPath')));
+        console.log('PASS core FLC without FSH Language Support or GoFSH');
+    }
 };

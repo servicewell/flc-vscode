@@ -43,13 +43,14 @@ includeInIG:
 
     autoGenerateOnTransform: true
     # During development, automatically generate FSH examples after successful transformation
-    # (optional, could be handled by CLI or plugin integration)
+    # Requires an external GoFSH CLI, a trusted workspace and a FHIR JSON result.
 
     outputExamplesFolder: input/fsh/examples
-    # Target folder where generated .fsh example files are stored
+    # Store .fsh files inside this workspace. Existing mapped outputs are replaced.
 
     removeDuplicates: true
-    # Automatically deduplicates resources that appear in multiple examples,
+    # Reserved for other tooling. The VS Code command converts one result at a time.
+    # This option describes deduplication of resources appearing in multiple examples,
     # based on matching 'id' and 'resourceType'.
     #
     # Useful when several Bundle examples reference the same Patient, Practitioner, etc.
@@ -64,7 +65,7 @@ includeInIG:
     generateExampleFrom:
       - input: input/flc/sampledata/ExamplePatient.json
         output: Example-Patient.fsh
-        title: APA
+        title: Patient example
         description: Transformed ExamplePatient to FSH format
       - input: input/flc/sampledata/LabOrder.xml
         output: Example-LabOrder.fsh

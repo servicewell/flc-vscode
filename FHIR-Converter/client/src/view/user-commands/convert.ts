@@ -31,6 +31,7 @@ import * as interaction from '../common/file-dialog/file-dialog-interaction';
 import { logChannel } from '../../extension';
 import * as path from 'path';
 import * as fs from 'fs';
+import { onFhirResult } from './convert-fhirtofsh';
 
 // Only replace the output we displayed. Other tabs can share the result column.
 let lastOutput: { result: string; original?: string } | undefined;
@@ -123,6 +124,8 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 		if (result.validationErrorMessage) { 
 			logChannel.appendLine(result.validationErrorMessage);
 			vscode.window.showWarningMessage(localize('message.outputValidationErrorFromEngine') + ' ' + result.validationErrorMessage);			
+		} else if (fs.existsSync(result.resultFile)) {
+			await onFhirResult(dataFile, result.resultFile);
 		}
 	} finally {
 		// hide the conversion bar

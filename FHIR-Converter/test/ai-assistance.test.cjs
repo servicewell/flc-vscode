@@ -51,6 +51,54 @@ test('a linked workspace root accepts documents but rejects linked subdirectorie
   assert.deepEqual(await fs.readdir(outside), []);
 });
 
+test('a replaced ancestor stops creation of the next directory', async t => {
+  const sync = require('node:fs');
+  const root = await workspace(t);
+  const outside = await workspace(t);
+  const ancestor = path.join(root, 'existing');
+  await fs.mkdir(ancestor);
+  const target = 'existing/next/AGENTS.md';
+  const original = sync.lstatSync;
+  let swapped = false;
+  t.mock.method(sync, 'lstatSync', (file, options) => {
+    const current = original(file, options);
+    if (!swapped && !current && path.basename(file) === 'next') {
+      swapped = true;
+      sync.renameSync(ancestor, path.join(root, 'moved'));
+      sync.symlinkSync(outside, ancestor, 'junction');
+    }
+    return current;
+  });
+  const changes = [{ kind: 'document', target, after: Buffer.from('new') }];
+  await assert.rejects(applyPlan(root, { changes }), /Output directory changed/);
+  assert.ok(swapped);
+  assert.deepEqual(await fs.readdir(outside), []);
+});
+
+test('Linux binds each child creation to its open parent even at the mkdir boundary',
+  { skip: process.platform !== 'linux' }, async t => {
+    const sync = require('node:fs');
+    const root = await workspace(t);
+    const outside = await workspace(t);
+    const ancestor = path.join(root, 'existing');
+    await fs.mkdir(ancestor);
+    const mkdir = sync.mkdirSync;
+    let swapped = false;
+    t.mock.method(sync, 'mkdirSync', (file, ...args) => {
+      if (!swapped && path.basename(file) === 'next') {
+        swapped = true;
+        sync.renameSync(ancestor, path.join(root, 'moved'));
+        sync.symlinkSync(outside, ancestor, 'junction');
+      }
+      return mkdir(file, ...args);
+    });
+    const changes = [{ kind: 'document', target: 'existing/next/info.md', after: Buffer.from('new') }];
+    await assert.rejects(applyPlan(root, { changes }), /Output directory changed/);
+    assert.ok(swapped);
+    assert.deepEqual(await fs.readdir(outside), []);
+    assert.deepEqual(await fs.readdir(path.join(root, 'moved/next')), []);
+  });
+
 test('a changed destination parent stops publication and cleanup through a link', async t => {
   const root = await workspace(t);
   const outside = await workspace(t);
@@ -84,15 +132,31 @@ test('snapshot updates reject local edits, roll back on failure and remove retir
   const script = await fs.readFile(path.join(__dirname, '../scripts/skills.js'), 'utf8');
   const commit = 'a'.repeat(40);
   const sync = require('node:fs');
+  const blobs = new Map();
+  const tree = [];
+  for (const name of Object.keys(JSON.parse(original).files)) {
+    const file = name === old ? renamed : name;
+    const bytes = await fs.readFile(path.join(source, 'skills', file));
+    const oid = require('node:crypto').createHash('sha1').update(bytes).digest('hex');
+    blobs.set(oid, bytes);
+    tree.push('100644 blob ' + oid + '\tskills/' + file + '\0');
+  }
+  await fs.writeFile(path.join(source, 'skills', renamed), 'filtered by checkout');
+  await fs.writeFile(path.join(source, 'skills', 'ignored.md'), 'ignored');
   function run(fail = false) {
     const deps = {
       fs: { ...sync, renameSync(from, to) {
         if (fail && to === lock && path.basename(from) === 'next.json') throw new Error('injected failure');
         sync.renameSync(from, to);
       }},
-      child_process: { execFileSync: (_, args) => ({
-        'rev-parse': commit, status: '', remote: 'https://github.com/servicewell/flc-mcp.git'
-      })[args[2]] }
+      child_process: { execFileSync(_, args, options) {
+        assert.equal(options.env.GIT_NO_REPLACE_OBJECTS, '1');
+        if (args[2] === 'cat-file') return blobs.get(args[4]);
+        if (args[2] === 'ls-tree') assert.equal(args[4], commit);
+        return Buffer.from({
+          'rev-parse': commit, status: '', remote: 'https://github.com/servicewell/flc-mcp.git', 'ls-tree': tree.join('')
+        }[args[2]]);
+      } }
     };
     require('node:vm').runInNewContext(script, {
       __dirname: path.join(root, 'scripts'), process: { argv: ['node', 'skills.js', source, commit] },
@@ -110,9 +174,56 @@ test('snapshot updates reject local edits, roll back on failure and remove retir
   assert.equal(await fs.readFile(lock, 'utf8'), original);
   run();
   assert.equal(sync.existsSync(file), false);
+  assert.equal(sync.existsSync(path.join(target, 'ignored.md')), false);
   assert.deepEqual(await fs.readFile(path.join(target, renamed)), contents);
   assert.equal(JSON.parse(await fs.readFile(lock, 'utf8')).commit, commit);
 });
+
+for (const loss of ['folder', 'trust']) {
+  test('installation stops on loss of ' + loss + ' and restores the displaced Skill', async t => {
+    const root = await workspace(t);
+    const skill = (await readBundle(bundled))[0];
+    await applyPlan(root, await makePlan(root, [skill], 'install'));
+    const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
+    const target = path.join(root, plan.changes[0].target);
+    const original = await fs.readFile(path.join(target, 'SKILL.md'));
+    const folder = { name: 'selected', uri: { fsPath: root, toString: () => root } };
+    const ws = {
+      isTrusted: true, workspaceFolders: [{ name: 'first', uri: { fsPath: 'first' } }, folder],
+      textDocuments: [], onDidChangeWorkspaceFolders() {}, openTextDocument() {}
+    };
+    const messages = [];
+    const commands = {};
+    const vscode = {
+      workspace: ws, EventEmitter: class { fire() {} },
+      commands: { registerCommand(name, run) { commands[name] = run; } },
+      window: {
+        createTreeView: () => ({ onDidChangeVisibility() {} }), showQuickPick: items => items[1],
+        showTextDocument() {}, showInformationMessage: () => 'Apply Changes',
+        showErrorMessage: msg => messages.push(msg)
+      }
+    };
+    const core = { applyPlan, touchesDestination, readBundle: () => [skill], makePlan: () => plan, RecoveryError };
+    const source = await fs.readFile(path.join(__dirname, '../client/out/view/ai-assistance.js'), 'utf8');
+    const api = {};
+    require('node:vm').runInNewContext(source, {
+      exports: api, require: id => ({ vscode, '../core/ai-assistance': core })[id] ?? require(id)
+    });
+    api.registerAiAssistance({ asAbsolutePath: v => v, subscriptions: [] });
+    const rename = fs.rename;
+    t.mock.method(fs, 'rename', async (from, to) => {
+      await rename(from, to);
+      if (projectName(from) === target) {
+        if (loss === 'trust') ws.isTrusted = false;
+        else ws.workspaceFolders.pop();
+      }
+    });
+    await commands['vscode-fhir-liquid-converter.aiAssistance.updateSkills']();
+    assert.match(messages.join(' '), /no longer open and trusted/);
+    assert.deepEqual(await fs.readFile(path.join(target, 'SKILL.md')), original);
+    assert.equal(JSON.parse(await fs.readFile(path.join(target, '.flc-skill.json'))).version, skill.version);
+  });
+}
 
 test('a later conflict reports originals retained earlier in the plan', async t => {
   const root = await workspace(t);

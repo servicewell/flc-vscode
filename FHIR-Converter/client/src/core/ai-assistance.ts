@@ -313,15 +313,17 @@ export function touchesDestination(target: string, file: string) {
 	return false;
 }
 
-export async function applyPlan(root: string, plan: Plan, checkEditors = () => {}): Promise<string[]> {
+export async function applyPlan(root: string, plan: Plan, checkEditors = () => {},
+	checkAccess = () => {}): Promise<string[]> {
 	const backups: string[] = [];
 	try {
 		for (const change of plan.changes) {
+			checkAccess();
 			checkEditors();
 			const target = path.resolve(root, change.target);
 			const parent = outputDirectory(root, path.dirname(target));
 			try {
-				await applyChange(root, change, backups, parent, checkEditors);
+				await applyChange(root, change, backups, parent, checkEditors, checkAccess);
 			} finally {
 				parent.close();
 			}
@@ -382,9 +384,10 @@ async function publishSkillTree(source: string, destination: string, check: (fil
 
 // Track every retained original, including partial updates.
 async function applyChange(root: string, change: Change, backups: string[],
-	parent: ReturnType<typeof outputDirectory>, checkEditors: () => void) {
+	parent: ReturnType<typeof outputDirectory>, checkEditors: () => void, checkAccess: () => void) {
 	const target = path.join(parent.directory, path.basename(change.target));
 	const info = await projectPath(root, change.target);
+	checkAccess();
 	parent.check();
 	const stage = mkdtempSync(path.join(parent.directory, '.flc-stage-'));
 	const stageInfo = lstatSync(stage, { bigint: true });
@@ -413,7 +416,9 @@ async function applyChange(root: string, change: Change, backups: string[],
 	let hasBackup = false;
 	let published = false;
 	let verifySkill: (() => void) | undefined;
-	const checkWorkspace = () => { parent.check(); checkEditors(); };
+	// Revocation stops forward work. Recovery must still be able to restore a displaced original.
+	const checkRecovery = () => { parent.check(); checkEditors(); };
+	const checkWorkspace = () => { checkAccess(); checkRecovery(); };
 	try {
 		if (change.kind === 'skill') {
 			mkdirSync(check(next));
@@ -433,7 +438,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 			await fs.link(check(path.join(next, 'SKILL.md')), check(probe));
 			await fs.unlink(check(probe));
 			if (change.before && info?.isDirectory()) {
-				checkEditors();
+				checkWorkspace();
 				await fs.rename(check(target), check(backup));
 				hasBackup = true;
 				if (!sameTree(change.before, await readTree(backup))) {
@@ -446,7 +451,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 		} else if (!change.before) {
 			// Publish complete bytes in one no-overwrite operation, even for new files.
 			writeFileSync(check(next), change.after, { flag: 'wx' });
-			checkEditors();
+			checkWorkspace();
 			await fs.link(check(next), check(target));
 		} else {
 			writeFileSync(check(next), change.after, { flag: 'wx', mode: info?.mode });
@@ -456,14 +461,14 @@ async function applyChange(root: string, change: Change, backups: string[],
 			// Fail before moving the original on filesystems without hard-link support.
 			await fs.link(check(next), check(path.join(stage, 'probe')));
 			// Compare the actual displaced file. A check at the original path races with rename.
-			checkEditors();
+			checkWorkspace();
 			await fs.rename(check(target), check(backup));
 			hasBackup = true;
 			if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
 				throw new PathConflict(`Changed since preview: ${change.target}`);
 			}
 			// A hard link publishes the complete staged file only if the name is still free.
-			checkEditors();
+			checkWorkspace();
 			await fs.link(check(next), check(target));
 		}
 		if (hasBackup) {
@@ -496,7 +501,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 				if (change.kind === 'document') {
 					await fs.link(check(backup), check(target));
 				} else {
-					const verifyRestored = await publishSkillTree(backup, target, check, checkWorkspace);
+					const verifyRestored = await publishSkillTree(backup, target, check, checkRecovery);
 					// Another writer may still have the original directory open.
 					// Preserve it even if we could restore all known files.
 					await fs.rm(check(next), { recursive: true });

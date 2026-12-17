@@ -29,14 +29,18 @@ function verify(folder, lockPath) {
 const previous = verify(target, lock);
 if (process.argv[2]) {
     const checkout = path.resolve(process.argv[2]);
-    const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim();
+    const readGit = (...args) => execFileSync('git', ['-C', checkout, ...args], {
+        env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' }
+    });
+    const git = (...args) => readGit(...args).toString('utf8').trim();
     const commit = git('rev-parse', 'HEAD');
     if (commit !== process.argv[3] || git('status', '--porcelain', '--', 'skills') ||
-        !git('remote', 'get-url', 'origin').replace(/\.git$/, '').endsWith('/' + repo)) {
+        !['https://github.com/' + repo, 'git@github.com:' + repo, 'ssh://git@github.com/' + repo]
+            .includes(git('remote', 'get-url', 'origin').replace(/\.git$/, ''))) {
         throw new Error('Supply the authoritative checkout and reviewed full commit');
     }
-    const source = path.join(checkout, 'skills');
-    const files = inventory(source);
+    // Read unfiltered Git objects. Ignored files and checkout filters cannot affect the snapshot.
+    const entries = readGit('ls-tree', '-rz', commit, '--', 'skills').toString('utf8').split('\0').filter(Boolean);
     // Stage a complete replacement so renamed references cannot leave stale files behind.
     const stage = fs.mkdtempSync(path.join(root, '.flc-snapshot-'));
     const next = path.join(stage, 'next');
@@ -45,10 +49,14 @@ if (process.argv[2]) {
     const backupLock = path.join(stage, 'previous.json');
     let movedTree = false, movedLock = false, installedTree = false, installedLock = false;
     try {
-        for (const f of Object.keys(files)) {
-            fs.mkdirSync(path.dirname(path.join(next, f)), { recursive: true });
-            fs.copyFileSync(path.join(source, f), path.join(next, f), fs.constants.COPYFILE_EXCL);
+        for (const entry of entries) {
+            const match = /^100644 blob ([0-9a-f]{40})\tskills\/(flc-[a-z-]+\/(?:SKILL\.md|references\/[a-z0-9-]+\.md))$/.exec(entry);
+            if (!match) throw new Error('Unexpected Skill object or path');
+            const file = path.join(next, match[2]);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, readGit('cat-file', 'blob', match[1]), { flag: 'wx' });
         }
+        const files = inventory(next);
         fs.writeFileSync(nextLock, JSON.stringify({ repo, commit, files }, null, 2) + '\n', { flag: 'wx' });
         verify(next, nextLock);
         if (JSON.stringify(verify(target, lock)) !== JSON.stringify(previous)) throw new Error('Skills changed during update');

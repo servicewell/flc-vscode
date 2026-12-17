@@ -10,33 +10,65 @@ export function outputDirectory(root: string, parent: string) {
 		throw new Error('Invalid project directory');
 	}
 	const base = realpathSync.native(root);
-	let directory = base;
-	for (const part of relative.split(path.sep).filter(Boolean)) {
-		directory = path.join(directory, part);
-		try { mkdirSync(directory); } catch (error) {
-			if (error.code !== 'EEXIST') throw error;
+	const ancestors = new Map<string, import('node:fs').BigIntStats>();
+	const original = lstatSync(base, { bigint: true });
+	const same = (actual: import('node:fs').BigIntStats, expected: import('node:fs').BigIntStats) => {
+		if (!actual.isDirectory() || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+			throw new Error('Output directory changed');
 		}
-		if (!lstatSync(directory).isDirectory()) throw new Error('Unsafe output directory');
-	}
-	const original = lstatSync(directory, { bigint: true });
-	const check = () => {
-		// The selected workspace can itself be a link. Never accept one below it.
-		const current = relative ? lstatSync(parent, { bigint: true }) : statSync(root, { bigint: true });
-		if (!current.isDirectory() || current.ino !== original.ino || current.dev !== original.dev ||
-			path.relative(directory, realpathSync.native(parent))) throw new Error('Output directory changed');
 	};
-	check();
-	// Linux exposes descriptor-relative paths to Node through procfs.
-	if (process.platform !== 'linux') {
-		return { directory: lstatSync(root).isSymbolicLink() ? directory : parent, check, close() {} };
+	const check = () => {
+		// Follow only the selected workspace root. Reject changes to any descendant.
+		same(statSync(root, { bigint: true }), original);
+		if (path.relative(base, realpathSync.native(root))) throw new Error('Output directory changed');
+		for (const [file, info] of ancestors) same(lstatSync(file, { bigint: true }), info);
+	};
+
+	let directory = base;
+	let fd: number | undefined;
+	const close = () => {
+		if (fd !== undefined) closeSync(fd);
+		fd = undefined;
+	};
+	const boundPath = () => fd === undefined ? directory : '/proc/self/fd/' + fd;
+	function bind(file: string, expected: import('node:fs').BigIntStats) {
+		if (process.platform !== 'linux') return;
+		// Open the child relative to the still-open parent. Never fall back to a
+		// pathname if procfs or O_NOFOLLOW is unavailable on the Linux host.
+		const next = openSync(file, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+		try {
+			same(fstatSync(next, { bigint: true }), expected);
+			close();
+			fd = next;
+		} catch (error) {
+			closeSync(next);
+			throw error;
+		}
 	}
-	const fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 	try {
-		const bound = fstatSync(fd, { bigint: true });
-		if (bound.dev !== original.dev || bound.ino !== original.ino) throw new Error('Output directory changed');
-		return { directory: '/proc/self/fd/' + fd, check, close: () => closeSync(fd) };
+		check();
+		bind(base, original);
+		for (const part of relative.split(path.sep).filter(Boolean)) {
+			const child = path.join(boundPath(), part);
+			// Node has no portable mkdirat. On other hosts recheck the complete
+			// chain synchronously on both sides of each individual operation.
+			check();
+			let info = lstatSync(child, { bigint: true, throwIfNoEntry: false });
+			if (!info) {
+				check();
+				mkdirSync(child);
+				info = lstatSync(child, { bigint: true });
+			}
+			if (!info.isDirectory()) throw new Error('Unsafe output directory');
+			bind(child, info);
+			directory = path.join(directory, part);
+			ancestors.set(directory, info);
+			check();
+		}
+		if (path.relative(directory, realpathSync.native(parent))) throw new Error('Output directory changed');
+		return { directory: fd !== undefined || lstatSync(root).isSymbolicLink() ? boundPath() : parent, check, close };
 	} catch (error) {
-		closeSync(fd);
+		close();
 		throw error;
 	}
 }

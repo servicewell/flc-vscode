@@ -62,12 +62,26 @@ function configuration() {
 	return { root, examples, links };
 }
 
-async function detect() {
+function sameInvocation(tool: GoFsh, current: GoFsh | undefined) {
+	return !!current && current.command === tool.command && current.args.length === tool.args.length &&
+		current.args.every((arg, index) => arg === tool.args[index]);
+}
+
+// Re-resolve the executable and any script against every open workspace root.
+// A path, its permissions or the selected workspace can change between probes.
+async function lookup() {
 	if (!configuration()) return;
-	const configured = vscode.workspace.getConfiguration(ConfigurationSection).get<string>('gofshPath', '');
-	const roots = vscode.workspace.workspaceFolders.map(folder => folder.uri.fsPath);
+	const setting = () => vscode.workspace.getConfiguration(ConfigurationSection).get<string>('gofshPath', '');
+	const folders = () => (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
+	const configured = setting();
+	const roots = folders();
 	const tool = await resolveGoFsh(configured, roots);
-	if (tool && await probeGoFsh(tool)) return tool;
+	if (vscode.workspace.isTrusted && configured === setting() && JSON.stringify(roots) === JSON.stringify(folders())) return tool;
+}
+
+async function detect() {
+	const tool = await lookup();
+	if (tool && await probeGoFsh(tool, async () => sameInvocation(tool, await lookup()))) return tool;
 }
 
 function refresh() {
@@ -82,9 +96,8 @@ function refresh() {
 // Avoid spawning another version probe every time the window regains focus.
 async function recheck() {
 	const tool = await available;
-	if (!tool) return refresh();
 	try {
-		await Promise.all([tool.command, ...tool.args].map(file => fs.access(file)));
+		if (!tool || !sameInvocation(tool, await lookup())) refresh();
 	} catch {
 		refresh();
 	}
@@ -211,8 +224,7 @@ async function generate(file: string, input: string, automatic: boolean, generat
 				detection = available;
 				const current = await detection;
 				if (detection !== available) continue;
-				if (!current || current.command !== tool.command || current.args.length !== tool.args.length ||
-					current.args.some((arg, index) => arg !== tool.args[index])) return false;
+				if (!sameInvocation(tool, current)) return false;
 			}
 			return true;
 		}
@@ -226,7 +238,11 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		const json = await fs.readFile(file, 'utf8');
 		if (detection !== available && !await sameTool()) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
-		const fsh = await generateExample(tool, json, link);
+		const fsh = await generateExample(tool, json, link, async () => {
+			const current = await lookup();
+			return sameInvocation(tool, current) && generations.get(key) === generation &&
+				vscode.workspace.isTrusted && mappingFor(input).mapping === generation.mapping;
+		});
 		if (detection !== available && !await sameTool()) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		// A save clears isDirty and can precede the config watcher. Re-read both at publication.

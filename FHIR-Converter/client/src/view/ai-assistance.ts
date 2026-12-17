@@ -119,10 +119,14 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 			const choice = await vscode.window.showInformationMessage(
 				'Review the FLC AI Assistance preview before writing changes.', 'Apply Changes',
 			);
-			if (choice !== 'Apply Changes' || !vscode.workspace.isTrusted ||
-				!(vscode.workspace.workspaceFolders ?? []).some(current => current.uri.toString() === folder.uri.toString())) {
-				return;
-			}
+			if (choice !== 'Apply Changes') return;
+			const checkAccess = () => {
+				if (!vscode.workspace.isTrusted || !(vscode.workspace.workspaceFolders ?? [])
+					.some(current => current.uri.toString() === folder.uri.toString())) {
+					throw new Error('The selected project is no longer open and trusted. Review the project before trying again.');
+				}
+			};
+			checkAccess();
 			const changedPaths = plan.changes.map(change => path.join(root, change.target));
 			const checkEditors = () => {
 				if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === 'file' &&
@@ -130,7 +134,7 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 					throw new Error('Save or close unsaved files at the proposed destinations and preview the changes again.');
 				}
 			};
-			await showRecovery(await applyPlan(root, plan, checkEditors));
+			await showRecovery(await applyPlan(root, plan, checkEditors, checkAccess));
 			await vscode.window.showInformationMessage('FLC AI Assistance changes applied. Start a fresh assistant session to load project changes.');
 		} catch (error) {
 			vscode.window.showErrorMessage(`FLC AI Assistance: ${error.message}`);

@@ -85,19 +85,22 @@ function run(tool: GoFsh, cwd: string, args: string[], timeout: number) {
 	});
 }
 
-export async function probeGoFsh(tool: GoFsh): Promise<boolean> {
+export async function probeGoFsh(tool: GoFsh, canLaunch = async () => true): Promise<boolean> {
 	return isolated(async cwd => {
+		if (!await canLaunch()) return false;
 		const { stdout } = await run(tool, cwd, ['--version'], 20000);
 		return /^gofsh v?\d+\./i.test(stdout.trim());
 	});
 }
 
-export async function generateExample(tool: GoFsh, json: string, link: DataFshLink): Promise<string> {
+export async function generateExample(tool: GoFsh, json: string, link: DataFshLink,
+	canLaunch = async () => true): Promise<string> {
 	const data = json.replace(/^\uFEFF/, '');
 	if (typeof JSON.parse(data)?.resourceType !== 'string') throw new Error('Expected a FHIR resource');
 	return isolated(async cwd => {
 		await fs.mkdir(path.join(cwd, 'in'));
 		await fs.writeFile(path.join(cwd, 'in/resource.json'), data, { mode: 0o600 });
+		if (!await canLaunch()) throw new Error('GoFSH invocation changed');
 		const { stdout, stderr } = await run(tool, cwd, ['in', '--out', 'out', '--style', 'single-file', '--log-level', 'error'], 90000);
 		// GoFSH 2.x can exit successfully with conversion errors in the summary.
 		if (/\b[1-9]\d* Errors?\b|^error\s/im.test(stdout + '\n' + stderr)) throw new Error('GoFSH reported errors');

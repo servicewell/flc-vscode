@@ -84,6 +84,9 @@ test('stage only one input, escape metadata and clean up on success and CLI erro
     fs.writeFileSync('out/input/fsh/resources.fsh', 'Instance: test\\r\\nInstanceOf: Patient\\r\\nUsage: #example\\r\\n');
   `;
   fs.writeFileSync(file, script);
+  assert.equal(await probeGoFsh(tool, async () => false), false);
+  await assert.rejects(generateExample(tool, resource, mapping, async () => false), /invocation changed/);
+  assert.equal(fs.existsSync(record), false);
   const output = await generateExample(tool, '\uFEFF' + resource, mapping);
   assert.equal(output.replace(/\r/g, ''), 'Instance: test\nInstanceOf: Patient\nTitle: "A \\"quote\\" $&"\nDescription: "two\\nlines"\nUsage: #example\n');
   assert.equal(fs.existsSync(fs.readFileSync(record, 'utf8')), false);
@@ -129,7 +132,7 @@ function host(t, platform = process.platform) {
   };
   const vscode = {
     workspace, commands: { executeCommand: (_, key, state) => states.push([key, state]) },
-    window: { showInformationMessage: async msg => { notices.push(msg); }, onDidChangeWindowState: noop, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
+    window: { showInformationMessage: async msg => { notices.push(msg); }, onDidChangeWindowState: cb => { host.focus = () => cb({ focused: true }); }, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
       activeTextEditor: { document: { uri: { scheme: 'untitled' }, getText: () => assert.fail('Read virtual editor') } } },
     Uri: { file: f => f, joinPath: (_, f) => f }, ViewColumn: { Four: 4 }
   };
@@ -217,6 +220,41 @@ test('explicit mapped action uses selected saved result, skips unrelated or dirt
   await h.transform();
   assert.doesNotMatch(h.notices.join('\n'), /confidential|synthetic/);
   assert.equal(h.calls.filter(item => item.endsWith('.fsh')).length, 1);
+});
+
+for (const edit of ['lost permission', 'changed script', 'added workspace', 'lost trust']) {
+  test('GoFSH revalidates the invocation after staging (' + edit + ')', async t => {
+    const h = host(t);
+    h.workspace.isTrusted = true;
+    h.refresh();
+    let checked = false;
+    h.gofsh.generateExample = async (_, json, link, canLaunch) => {
+      h.gofsh.resolveGoFsh = async () => {
+        if (edit === 'lost permission') return undefined;
+        if (edit === 'added workspace') h.workspace.workspaceFolders.push({ uri: { fsPath: 'another' } });
+        if (edit === 'lost trust') h.workspace.isTrusted = false;
+        return { command: 'node', args: [edit === 'changed script' ? 'other.js' : 'gofsh.js'] };
+      };
+      assert.equal(await canLaunch(), false);
+      checked = true;
+      throw new Error('blocked');
+    };
+    await h.transform();
+    assert.ok(checked);
+    assert.ok(!h.calls.some(item => item.endsWith('.fsh')));
+  });
+}
+
+test('returning focus disables an inaccessible executable', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.states.at(-1)[1], true);
+  h.installed = false;
+  h.focus();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.states.at(-1)[1], false);
 });
 
 test('case aliases on the destination volume share a reservation even on Linux', async t => {

@@ -29,8 +29,9 @@ import { DataFshLink, SettingManager } from '../../core/settings/settings-manage
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
-type Generation = { saving?: Promise<void> };
+type Generation = { key: string };
 const generations = new Map<string, Generation>();
+const saves = new Map<string, Promise<void>>();
 let available: Promise<GoFsh | undefined>;
 let workspaceState: vscode.Memento;
 let guide: vscode.Uri;
@@ -104,10 +105,43 @@ export function registerExampleGeneration(context: vscode.ExtensionContext) {
 	refresh();
 }
 
+function mappingFor(input: string) {
+	const config = configuration();
+	const link: DataFshLink = config?.links.find(item =>
+		!path.relative(path.resolve(config.root, item.input), input));
+	return { config, link };
+}
+
+function outputKey(output: string) {
+	return platform === 'win32' || platform === 'darwin' ? output.toLowerCase() : output;
+}
+
+function reserve(output: string) {
+	const generation = { key: outputKey(output) };
+	generations.set(generation.key, generation);
+	return generation;
+}
+
+// Reserve before the Engine or editor can yield to another transformation.
+export function beginFhirTransformation(input: string): Generation | undefined {
+	try {
+		const { config, link } = mappingFor(input);
+		if (link && config.examples.autoGenerateOnTransform === true) {
+			return reserve(examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output));
+		}
+	} catch {
+		// Optional mapping errors are handled by generate and must not interrupt conversion.
+	}
+}
+
+export function finishFhirTransformation(generation: Generation | undefined) {
+	if (generation && generations.get(generation.key) === generation) generations.delete(generation.key);
+}
+
 // Associate the Engine's output with the actual input, independently of selection and editor layout.
-export async function onFhirResult(input: string, result: string) {
+export async function onFhirResult(input: string, result: string, generation: Generation | undefined) {
 	if (path.extname(result).toLowerCase() !== '.json') return;
-	await generate(result, input, true);
+	await generate(result, input, true, generation);
 }
 
 export async function convertFhirToFshCommand(uri?: vscode.Uri) {
@@ -124,13 +158,9 @@ function dirty(file: string) {
 		doc.isDirty && doc.uri.scheme === 'file' && !path.relative(doc.uri.fsPath, file));
 }
 
-async function generate(file: string, input: string, automatic: boolean) {
-	const generation: Generation = {};
-	let key: string;
+async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
 	try {
-		const config = configuration();
-		const link: DataFshLink = config?.links.find(item =>
-			!path.relative(path.resolve(config.root, item.input), input));
+		const { config, link } = mappingFor(input);
 		if (automatic) {
 			if (!link) return;
 			results.set(path.resolve(file), input);
@@ -140,23 +170,25 @@ async function generate(file: string, input: string, automatic: boolean) {
 			vscode.window.showWarningMessage('Enable IG examples in a trusted workspace and select a result matching generateExampleFrom.');
 			return;
 		}
+		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
+		if (!automatic) generation = reserve(output);
+		const key = outputKey(output);
+		if (!generation || generations.get(key) !== generation) return;
 		const detection = available;
 		const tool = await detection;
+		if (generations.get(key) !== generation) return;
 		if (!tool) {
 			if (detection === available && vscode.workspace.isTrusted) await explainMissingTool(automatic);
 			return;
 		}
-		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
 		if (dirty(file) || dirty(output)) {
 			vscode.window.showWarningMessage('Save your FHIR result and FSH example before generating the IG example.');
 			return;
 		}
 		if (detection !== available) return;
-		// Supersede conversions for this output, but wait for any file replacement already in progress.
-		key = platform === 'win32' || platform === 'darwin' ? output.toLowerCase() : output;
-		generation.saving = generations.get(key)?.saving;
-		generations.set(key, generation);
-		if (generation.saving) await generation.saving.catch(() => undefined);
+		// A replacement already in progress outlives even a cancelled successor.
+		const saving = saves.get(key);
+		if (saving) await saving.catch(() => undefined);
 		const json = await fs.readFile(file, 'utf8');
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
@@ -165,17 +197,22 @@ async function generate(file: string, input: string, automatic: boolean) {
 		if (await fs.readFile(file, 'utf8') !== json) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available ||
 			dirty(file) || dirty(output)) return;
-		generation.saving = saveExample(config.root, output, fsh);
-		await generation.saving;
+		const save = saveExample(config.root, output, fsh);
+		saves.set(key, save);
+		try {
+			await save;
+		} finally {
+			saves.delete(key);
+		}
 		if (!automatic && generations.get(key) === generation) {
 			await vscode.window.showTextDocument(vscode.Uri.file(output), { viewColumn: vscode.ViewColumn.Four });
 		}
 	} catch {
-		if (key && generations.get(key) !== generation) return;
+		if (generation && generations.get(generation.key) !== generation) return;
 		// CLI errors may contain resource content. Do not copy them to telemetry or the output channel.
 		vscode.window.showWarningMessage('FLC could not generate the IG example. Check the mapped paths, FHIR JSON and external GoFSH installation.');
 		refresh();
 	} finally {
-		if (generations.get(key) === generation) generations.delete(key);
+		if (!automatic) finishFhirTransformation(generation);
 	}
 }

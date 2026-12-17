@@ -146,12 +146,20 @@ function host(t) {
   host.api.registerExampleGeneration({ subscriptions: [], asAbsolutePath: f => f, workspaceState: {
     get: key => store.get(key), update: (key, value) => store.set(key, value)
   }});
+  host.transform = async () => {
+    const generation = host.api.beginFhirTransformation(host.input);
+    try {
+      await host.api.onFhirResult(host.input, host.result.fsPath, generation);
+    } finally {
+      host.api.finishFhirTransformation(generation);
+    }
+  };
   return host;
 }
 
 test('trust, enabled mappings and a working CLI control context and execution independently', async t => {
   const h = host(t);
-  const run = () => h.api.onFhirResult(h.input, h.result.fsPath);
+  const run = () => h.transform();
   const tick = () => new Promise(resolve => setImmediate(resolve));
   await run();
   await tick();
@@ -189,7 +197,7 @@ test('explicit mapped action uses selected saved result, skips unrelated or dirt
   h.workspace.isTrusted = true;
   h.examples.autoGenerateOnTransform = false;
   h.refresh();
-  await h.api.onFhirResult(h.input, h.result.fsPath);
+  await h.transform();
   await h.api.convertFhirToFshCommand();
   await h.api.convertFhirToFshCommand({ scheme: 'file', fsPath: path.join(h.root, 'unrelated.json') });
   h.workspace.textDocuments.push({ uri: h.result, isDirty: true });
@@ -200,7 +208,7 @@ test('explicit mapped action uses selected saved result, skips unrelated or dirt
   assert.deepEqual(h.calls.slice(-2), [resource, path.join(h.root, 'input/fsh/Example.fsh')]);
   h.examples.autoGenerateOnTransform = true;
   h.fail = true;
-  await h.api.onFhirResult(h.input, h.result.fsPath);
+  await h.transform();
   assert.doesNotMatch(h.notices.join('\n'), /confidential|synthetic/);
   assert.equal(h.calls.filter(item => item.endsWith('.fsh')).length, 1);
 });
@@ -221,7 +229,7 @@ test('a late GoFSH conversion cannot overwrite a newer generation for the same o
   };
   h.gofsh.saveExample = saveExample;
 
-  const older = h.api.onFhirResult(h.input, h.result.fsPath);
+  const older = h.transform();
   await started.promise;
   fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"newer"}');
   const output = path.join(h.root, 'input/fsh/Example.fsh');
@@ -251,7 +259,7 @@ for (const edit of ['unsaved', 'saved']) {
     };
     h.gofsh.saveExample = saveExample;
 
-    const pending = h.api.onFhirResult(h.input, h.result.fsPath);
+    const pending = h.transform();
     await started.promise;
     if (edit === 'unsaved') h.workspace.textDocuments.push({ uri: h.result, isDirty: true });
     else fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"edited"}');
@@ -259,6 +267,63 @@ for (const edit of ['unsaved', 'saved']) {
     await pending;
 
     assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Existing');
+    assert.deepEqual(h.notices, []);
+  });
+}
+
+for (const shared of [true, false]) {
+  test('delayed transformation display respects ' + (shared ? 'newer generation for the same output' : 'independent outputs'), async t => {
+    const h = host(t);
+    const second = path.join(h.root, 'second.json');
+    const target = shared ? mapping.output : 'Second.fsh';
+    h.examples.generateExampleFrom.push({ ...mapping, input: 'second.hl7', output: target });
+    fs.writeFileSync(second, '{"resourceType":"Patient","id":"newer"}');
+    h.workspace.isTrusted = true;
+    h.refresh();
+    h.gofsh.generateExample = async (_, json) => 'Instance: ' + JSON.parse(json).id;
+    h.gofsh.saveExample = saveExample;
+
+    const displaying = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const files = [h.result.fsPath, second];
+    let input = h.input;
+    const converter = { convert: () => ({ resultFile: files.shift() }) };
+    const settings = { getWorkspaceState: key => key === 'flc.activeDataPath' ? input : 'template.liquid',
+      getWorkspaceConfiguration: () => false };
+    const deps = {
+      vscode: { StatusBarAlignment: {}, Uri: { file: f => f }, ViewColumn: {},
+        window: { createStatusBarItem: () => ({ show() {}, hide() {} }), showTextDocument() {}, tabGroups: { all: [] } } },
+      './convert-fhirtofsh': h.api,
+      '../../core/globals': { globals: { settingManager: settings } },
+      '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
+      '../../extension': {}, '../../i18n/localize': {},
+      '../common/diagnostic/used-segments-diagnostic': { clearDiagnostics() {} },
+      '../common/file-dialog/file-dialog-interaction': { getUnsavedFiles: () => [], isDirtyFile: () => false },
+      '../common/editor/show-differential-view': {},
+      '../common/editor/show-result-editor': { async showResultEditor(file) {
+        if (file === h.result.fsPath) {
+          displaying.resolve();
+          await resume.promise;
+        }
+      } }
+    };
+    const filename = path.resolve(__dirname, '../client/out/view/user-commands/convert.js');
+    const local = createRequire(filename);
+    const api = {};
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports: api, require: id => deps[id] ?? local(id) });
+    const read = name => fs.readFileSync(path.join(h.root, 'input/fsh', name), 'utf8');
+    const first = api.convertCommand(false, false);
+    await displaying.promise;
+    try {
+      input = path.join(h.root, 'second.hl7');
+      await api.convertCommand(true, true);
+      assert.equal(read(target), 'Instance: newer');
+    } finally {
+      resume.resolve();
+      await first;
+    }
+    assert.equal(read(target), 'Instance: newer');
+    if (!shared) assert.equal(read(mapping.output), 'Instance: synthetic');
     assert.deepEqual(h.notices, []);
   });
 }

@@ -31,7 +31,7 @@ import * as interaction from '../common/file-dialog/file-dialog-interaction';
 import { logChannel } from '../../extension';
 import * as path from 'path';
 import * as fs from 'fs';
-import { onFhirResult } from './convert-fhirtofsh';
+import { beginFhirTransformation, finishFhirTransformation, onFhirResult } from './convert-fhirtofsh';
 
 // Only replace the output we displayed. Other tabs can share the result column.
 let lastOutput: { result: string; original?: string } | undefined;
@@ -64,15 +64,16 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 	conversionBar.text = '$(sync~spin) Converting...';
 	conversionBar.show();
 
+	let generation: ReturnType<typeof beginFhirTransformation>;
 	try {
+		const dataFile = globals.settingManager.getWorkspaceState(stateConstants.DataKey);
+		generation = beginFhirTransformation(dataFile);
+
 		// Check whether there is any template not saved and ask if users want to save it
 		const unsavedTemplates: vscode.TextDocument[] = interaction.getUnsavedFiles(engineConstants.TemplateFileExt);
 		if (unsavedTemplates.length > 0) {
 			await interaction.askSaveFiles(unsavedTemplates, localize('message.saveTemplatesBeforeRefresh'), localize('message.save'), localize('message.ignore'));
 		}
-
-		// Get the data file
-		const dataFile = globals.settingManager.getWorkspaceState(stateConstants.DataKey);
 
 		// Check whether data file is dirty and not saved and ask if users want to save it
 		const doc = interaction.isDirtyFile(dataFile);
@@ -125,9 +126,10 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 			logChannel.appendLine(result.validationErrorMessage);
 			vscode.window.showWarningMessage(localize('message.outputValidationErrorFromEngine') + ' ' + result.validationErrorMessage);			
 		} else if (fs.existsSync(result.resultFile)) {
-			await onFhirResult(dataFile, result.resultFile);
+			await onFhirResult(dataFile, result.resultFile, generation);
 		}
 	} finally {
+		finishFhirTransformation(generation);
 		// hide the conversion bar
 		conversionBar.hide();
 	}

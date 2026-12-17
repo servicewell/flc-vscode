@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { createRequire } = require('node:module');
-const { resolveGoFsh, probeGoFsh, generateExample, saveExample, examplePath } = require('../client/out/core/gofsh');
+const { resolveGoFsh, probeGoFsh, generateExample, saveExample, examplePath, exampleRevision } = require('../client/out/core/gofsh');
 const pkg = require('../package.json');
 const command = pkg.name + '.convertFhirToFsh';
 
@@ -107,7 +107,7 @@ test('confine .fsh writes, reject linked parents and safely replace a mapped fil
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['ok.fsh']);
 });
 
-function host(t) {
+function host(t, platform = process.platform) {
   const root = temp(t);
   const localFile = name => ({ scheme: 'file', fsPath: path.join(root, name) });
   const result = localFile('result.json');
@@ -129,12 +129,13 @@ function host(t) {
     Uri: { file: f => f, joinPath: (_, f) => f }, ViewColumn: { Four: 4 }
   };
   const deps = {
-    vscode, '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
+    vscode, 'node:process': { platform },
+    '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
     '../../core/gofsh': {
       resolveGoFsh: async () => { calls.push('resolve'); return host.installed ? {} : undefined; },
-      probeGoFsh: async () => true, examplePath,
+      probeGoFsh: async () => true, examplePath, exampleRevision,
       generateExample: async (_, json) => { calls.push(json); if (host.fail) throw new Error('confidential'); return 'new'; },
-      saveExample: async (_, file) => calls.push(file)
+      saveExample: async (_, file) => { calls.push(file); return true; }
     }
   };
   host.gofsh = deps['../../core/gofsh'];
@@ -268,6 +269,28 @@ for (const edit of ['unsaved', 'saved']) {
 
     assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Existing');
     assert.deepEqual(h.notices, []);
+  });
+}
+
+for (const edit of ['saved', 'created', 'deleted', 'dirty alias']) {
+  test('GoFSH preserves a target changed during generation (' + edit + ')', async t => {
+    const h = host(t, edit === 'dirty alias' ? 'darwin' : process.platform);
+    h.workspace.isTrusted = true;
+    h.refresh();
+    const output = path.join(h.root, 'input/fsh/Example.fsh');
+    fs.mkdirSync(path.dirname(output), { recursive: true });
+    if (edit !== 'created') fs.writeFileSync(output, 'Instance: Original');
+    h.gofsh.saveExample = saveExample;
+    h.gofsh.generateExample = async () => {
+      if (edit === 'deleted') fs.unlinkSync(output);
+      else if (edit === 'dirty alias') {
+        h.workspace.textDocuments.push({ uri: { scheme: 'file', fsPath: output.toLowerCase() }, isDirty: true });
+      } else fs.writeFileSync(output, 'Instance: User edit');
+      return 'Instance: Stale';
+    };
+    await h.transform();
+    if (edit === 'deleted') assert.equal(fs.existsSync(output), false);
+    else assert.equal(fs.readFileSync(output, 'utf8'), edit === 'dirty alias' ? 'Instance: Original' : 'Instance: User edit');
   });
 }
 

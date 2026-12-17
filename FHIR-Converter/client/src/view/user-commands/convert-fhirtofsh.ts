@@ -24,14 +24,14 @@ import * as path from 'node:path';
 import { platform } from 'node:process';
 import * as vscode from 'vscode';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
-import { examplePath, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
+import { examplePath, exampleRevision, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
 import { DataFshLink, SettingManager } from '../../core/settings/settings-manager';
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
-type Generation = { key: string };
+type Generation = { key: string; revision: string | null };
 const generations = new Map<string, Generation>();
-const saves = new Map<string, Promise<void>>();
+const saves = new Map<string, Promise<boolean>>();
 let available: Promise<GoFsh | undefined>;
 let workspaceState: vscode.Memento;
 let guide: vscode.Uri;
@@ -117,7 +117,7 @@ function outputKey(output: string) {
 }
 
 function reserve(output: string) {
-	const generation = { key: outputKey(output) };
+	const generation = { key: outputKey(output), revision: exampleRevision(output) };
 	generations.set(generation.key, generation);
 	return generation;
 }
@@ -154,8 +154,9 @@ export async function convertFhirToFshCommand(uri?: vscode.Uri) {
 }
 
 function dirty(file: string) {
+	const key = outputKey(path.resolve(file));
 	return vscode.workspace.textDocuments.some(doc =>
-		doc.isDirty && doc.uri.scheme === 'file' && !path.relative(doc.uri.fsPath, file));
+		doc.isDirty && doc.uri.scheme === 'file' && outputKey(path.resolve(doc.uri.fsPath)) === key);
 }
 
 async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
@@ -195,12 +196,16 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		// The source can be edited and saved again while GoFSH runs.
 		if (await fs.readFile(file, 'utf8') !== json) return;
-		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available ||
-			dirty(file) || dirty(output)) return;
-		const save = saveExample(config.root, output, fsh);
+		const stillCurrent = () => generations.get(key) === generation && vscode.workspace.isTrusted &&
+			detection === available && !dirty(file) && !dirty(output);
+		if (!stillCurrent()) return;
+		const save = saveExample(config.root, output, fsh, generation.revision, stillCurrent);
 		saves.set(key, save);
 		try {
-			await save;
+			if (!await save) {
+				if (stillCurrent()) vscode.window.showWarningMessage('IG example changed during generation. Review the file before trying again.');
+				return;
+			}
 		} finally {
 			saves.delete(key);
 		}

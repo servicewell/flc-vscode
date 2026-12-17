@@ -1,5 +1,6 @@
 // Copyright Service Well AB. Licensed under Apache-2.0.
 import { execFile } from 'node:child_process';
+import { linkSync, lstatSync, renameSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -112,8 +113,18 @@ export function examplePath(root: string, folder: string, output: string) {
 	return file;
 }
 
+// Capture the target before the first await, including a missing target. A save
+// may change the existing file in place or replace it with a new one.
+export function exampleRevision(file: string): string | null {
+	const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+	if (!stat) return null;
+	if (!stat.isFile()) throw new Error('Unsafe output file');
+	return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
+}
+
 // Check every parent before creating a directory. Replace the file only after conversion succeeds.
-export async function saveExample(root: string, file: string, content: string) {
+export async function saveExample(root: string, file: string, content: string,
+	expected = exampleRevision(file), stillCurrent = () => true) {
 	const target = examplePath(root, '', file);
 	let parent = root;
 	for (const part of path.relative(root, path.dirname(target)).split(path.sep).filter(Boolean)) {
@@ -123,10 +134,6 @@ export async function saveExample(root: string, file: string, content: string) {
 		}
 		if (!(await fs.lstat(parent)).isDirectory()) throw new Error('Unsafe output directory');
 	}
-	const current = await fs.lstat(target).catch(error => {
-		if (error.code !== 'ENOENT') throw error;
-	});
-	if (current && !current.isFile()) throw new Error('Unsafe output file');
 	const pending = path.join(parent, '.' + randomUUID() + '.tmp');
 	const handle = await fs.open(pending, 'wx', 0o600);
 	try {
@@ -135,7 +142,11 @@ export async function saveExample(root: string, file: string, content: string) {
 		} finally {
 			await handle.close();
 		}
-		await fs.rename(pending, target);
+		// Avoid yielding to another editor event between the final check and publication.
+		if (!stillCurrent() || exampleRevision(target) !== expected) return false;
+		if (expected === null) linkSync(pending, target);
+		else renameSync(pending, target);
+		return true;
 	} finally {
 		await fs.rm(pending, { force: true });
 	}

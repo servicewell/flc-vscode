@@ -337,24 +337,47 @@ export async function applyPlan(root: string, plan: Plan, checkEditors = () => {
 
 // A POSIX directory rename can replace a concurrently created empty directory.
 // Claim every name exclusively and expose the entry point only after its references.
-async function publishSkillTree(source: string, destination: string, check: (file: string) => string) {
-	const info = await fs.lstat(source);
-	if (!info.isDirectory()) {
-		throw new PathConflict('Invalid Skill directory');
-	}
-	const entries = await fs.readdir(source, { withFileTypes: true });
-	await fs.mkdir(check(destination), { mode: info.mode });
-	for (const entry of entries.sort((a, b) => Number(a.name === 'SKILL.md') - Number(b.name === 'SKILL.md'))) {
-		const from = path.join(source, entry.name);
-		const to = path.join(destination, entry.name);
-		if (entry.isDirectory()) {
-			await publishSkillTree(check(from), check(to), check);
-		} else if (entry.isFile()) {
-			await fs.link(check(from), check(to));
-		} else {
-			throw new PathConflict(`Linked or invalid file: ${entry.name}`);
+async function publishSkillTree(source: string, destination: string, check: (file: string) => string,
+	checkWorkspace: () => void) {
+	// An unrelated directory can replace a claimed name while a link is pending.
+	// Keep every identity, including completed reference folders, through cleanup.
+	const claimed = new Map<string, import('node:fs').BigIntStats>();
+	function verify() {
+		checkWorkspace();
+		for (const [file, original] of claimed) {
+			const current = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+			if (!current || current.ino !== original.ino || current.dev !== original.dev ||
+				current.isDirectory() !== original.isDirectory()) throw new PathConflict('Skill destination changed');
 		}
 	}
+	async function publish(folder: string, target: string) {
+		const info = await fs.lstat(check(folder));
+		if (!info.isDirectory()) throw new PathConflict('Invalid Skill directory');
+		const entries = await fs.readdir(check(folder), { withFileTypes: true });
+		verify();
+		mkdirSync(check(target), { mode: info.mode });
+		const directory = lstatSync(target, { bigint: true });
+		if (!directory.isDirectory()) throw new PathConflict('Invalid Skill directory');
+		claimed.set(target, directory);
+		for (const entry of entries.sort((a, b) => Number(a.name === 'SKILL.md') - Number(b.name === 'SKILL.md'))) {
+			const from = path.join(folder, entry.name);
+			const to = path.join(target, entry.name);
+			if (entry.isDirectory()) {
+				await publish(from, to);
+			} else if (entry.isFile()) {
+				verify();
+				const original = lstatSync(check(from), { bigint: true });
+				if (!original.isFile()) throw new PathConflict('Invalid Skill file');
+				await fs.link(check(from), check(to));
+				claimed.set(to, original);
+			} else {
+				throw new PathConflict(`Linked or invalid file: ${entry.name}`);
+			}
+		}
+	}
+	await publish(source, destination);
+	verify();
+	return verify;
 }
 
 // Track every retained original, including partial updates.
@@ -389,6 +412,8 @@ async function applyChange(root: string, change: Change, backups: string[],
 	const backup = path.join(stage, 'previous');
 	let hasBackup = false;
 	let published = false;
+	let verifySkill: (() => void) | undefined;
+	const checkWorkspace = () => { parent.check(); checkEditors(); };
 	try {
 		if (change.kind === 'skill') {
 			mkdirSync(check(next));
@@ -417,8 +442,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 			} else if (info || change.before || await projectPath(root, change.target)) {
 				throw new PathConflict(`Changed since preview: ${change.target}`);
 			}
-			checkEditors();
-			await publishSkillTree(next, target, check);
+			verifySkill = await publishSkillTree(next, target, check, checkWorkspace);
 		} else if (!change.before) {
 			// Publish complete bytes in one no-overwrite operation, even for new files.
 			writeFileSync(check(next), change.after, { flag: 'wx' });
@@ -472,10 +496,11 @@ async function applyChange(root: string, change: Change, backups: string[],
 				if (change.kind === 'document') {
 					await fs.link(check(backup), check(target));
 				} else {
-					await publishSkillTree(backup, target, check);
+					const verifyRestored = await publishSkillTree(backup, target, check, checkWorkspace);
 					// Another writer may still have the original directory open.
 					// Preserve it even if we could restore all known files.
 					await fs.rm(check(next), { recursive: true });
+					verifyRestored();
 					backups.push(previous);
 				}
 			} catch {
@@ -487,4 +512,5 @@ async function applyChange(root: string, change: Change, backups: string[],
 			await fs.rm(check(stage), { recursive: true, force: true });
 		}
 	}
+	verifySkill?.();
 }

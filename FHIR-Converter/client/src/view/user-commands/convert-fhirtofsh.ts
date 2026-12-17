@@ -21,7 +21,6 @@
 import * as fs from 'node:fs/promises';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as path from 'node:path';
-import { platform } from 'node:process';
 import * as vscode from 'vscode';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
 import { examplePath, exampleRevision, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
@@ -118,7 +117,6 @@ function mappingFor(input: string) {
 }
 
 function outputKey(output: string) {
-	if (platform !== 'darwin' && platform !== 'win32') return output;
 	// Check an existing name on the destination volume without creating a probe file.
 	// Use a parent if the example or its directory does not yet exist.
 	for (let file = output; file !== path.dirname(file); file = path.dirname(file)) {
@@ -199,24 +197,37 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		if (!automatic) generation = reserve(output, mapping);
 		const key = outputKey(output);
 		if (!generation || generations.get(key) !== generation || generation.mapping !== mapping) return;
-		const detection = available;
+		let detection = available;
 		const tool = await detection;
 		if (generations.get(key) !== generation) return;
 		if (!tool) {
 			if (detection === available && vscode.workspace.isTrusted) await explainMissingTool(automatic);
 			return;
 		}
+		// Every config save starts a new probe, including edits to unrelated mappings.
+		// Wait for the latest probe and keep the result only for the same invocation.
+		async function sameTool() {
+			while (detection !== available) {
+				detection = available;
+				const current = await detection;
+				if (detection !== available) continue;
+				if (!current || current.command !== tool.command || current.args.length !== tool.args.length ||
+					current.args.some((arg, index) => arg !== tool.args[index])) return false;
+			}
+			return true;
+		}
 		if (dirty(file) || dirty(output)) {
 			vscode.window.showWarningMessage('Save your FHIR result and FSH example before generating the IG example.');
 			return;
 		}
-		if (detection !== available) return;
 		// A replacement already in progress outlives even a cancelled successor.
 		const saving = saves.get(key);
 		if (saving) await saving.catch(() => undefined);
 		const json = await fs.readFile(file, 'utf8');
+		if (detection !== available && !await sameTool()) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
+		if (detection !== available && !await sameTool()) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		// A save clears isDirty and can precede the config watcher. Re-read both at publication.
 		const stillCurrent = () => generations.get(key) === generation && vscode.workspace.isTrusted &&

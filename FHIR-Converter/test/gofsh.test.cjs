@@ -137,7 +137,7 @@ function host(t, platform = process.platform) {
     vscode, 'node:process': { platform },
     '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
     '../../core/gofsh': {
-      resolveGoFsh: async () => { calls.push('resolve'); return host.installed ? {} : undefined; },
+      resolveGoFsh: async () => { calls.push('resolve'); return host.installed ? { command: 'node', args: ['gofsh.js'] } : undefined; },
       probeGoFsh: async () => true, examplePath, exampleRevision,
       generateExample: async (_, json) => { calls.push(json); if (host.fail) throw new Error('confidential'); return 'new'; },
       saveExample: async (_, file) => { calls.push(file); return true; }
@@ -218,6 +218,51 @@ test('explicit mapped action uses selected saved result, skips unrelated or dirt
   assert.doesNotMatch(h.notices.join('\n'), /confidential|synthetic/);
   assert.equal(h.calls.filter(item => item.endsWith('.fsh')).length, 1);
 });
+
+test('case aliases on the destination volume share a reservation even on Linux', async t => {
+  const h = host(t, 'linux');
+  h.workspace.isTrusted = true;
+  h.examples.generateExampleFrom.push({ ...mapping, input: 'second.hl7', output: 'example.fsh' });
+  h.refresh();
+  const output = path.join(h.root, 'input/fsh/Example.fsh');
+  const alias = path.join(h.root, 'input/fsh/example.fsh');
+  await saveExample(h.root, output, 'original');
+  // Give both spellings the same identity on a case-sensitive CI filesystem.
+  if (!fs.existsSync(alias)) fs.linkSync(output, alias);
+  const old = h.api.beginFhirTransformation(h.input);
+  const next = h.api.beginFhirTransformation(path.join(h.root, 'second.hl7'));
+  try {
+    assert.ok(old && next);
+    await h.api.onFhirResult(h.input, h.result.fsPath, old);
+    assert.deepEqual(h.calls, ['resolve']);
+  } finally {
+    h.api.finishFhirTransformation(old);
+    h.api.finishFhirTransformation(next);
+  }
+});
+
+for (const change of ['unrelated', 'command', 'arguments', 'missing']) {
+  test('a detection refresh during generation compares the resolved tool (' + change + ')', async t => {
+    const h = host(t);
+    h.workspace.isTrusted = true;
+    const tool = { command: 'node', args: ['gofsh.js'] };
+    h.gofsh.resolveGoFsh = async () => ({ ...tool, args: [...tool.args] });
+    h.refresh();
+    const output = path.join(h.root, 'input/fsh/Example.fsh');
+    await saveExample(h.root, output, 'original');
+    h.gofsh.generateExample = async () => {
+      if (change === 'command') tool.command = 'other';
+      if (change === 'arguments') tool.args = ['different.js'];
+      if (change === 'missing') h.gofsh.resolveGoFsh = async () => undefined;
+      h.examples.generateExampleFrom.push({ ...mapping, input: 'other.hl7', output: 'Other.fsh' });
+      h.refresh();
+      return 'new';
+    };
+    h.gofsh.saveExample = saveExample;
+    await h.transform();
+    assert.equal(fs.readFileSync(output, 'utf8'), change === 'unrelated' ? 'new' : 'original');
+  });
+}
 
 test('a late GoFSH conversion cannot overwrite a newer generation for the same output', async t => {
   const h = host(t);

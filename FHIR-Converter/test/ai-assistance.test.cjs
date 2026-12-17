@@ -268,6 +268,48 @@ test('detects an edit made through an open handle while publishing the new docum
   }
 });
 
+for (const swap of ['root', 'references', 'last link', 'recovery', 'dirty editor']) {
+  test('a Skill update detects changes during publication (' + swap + ')', async t => {
+    const root = await workspace(t);
+    const skill = (await readBundle(bundled)).find(s => s.name === 'flc-liquid');
+    await applyPlan(root, await makePlan(root, [skill], 'install'));
+    const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
+    const target = path.join(root, plan.changes[0].target);
+    const original = await fs.readFile(path.join(target, 'SKILL.md'));
+    const link = fs.link;
+    let changed = false;
+    let displaced = false;
+    const rename = fs.rename;
+    t.mock.method(fs, 'rename', async (from, to) => {
+      await rename(from, to);
+      if (projectName(from) === target) displaced = true;
+    });
+    let recovering = false;
+    t.mock.method(fs, 'link', async (from, to) => {
+      await link(from, to);
+      const file = projectName(to);
+      const trigger = swap === 'last link' ? 'SKILL.md' : 'references/engine.md';
+      if (changed || file !== path.join(target, trigger)) return;
+      changed = true;
+      if (swap === 'dirty editor') return;
+      const folder = swap === 'references' ? path.join(target, 'references') : target;
+      await fs.rename(folder, path.join(root, 'moved'));
+      await fs.mkdir(folder);
+    });
+    const error = await applyPlan(root, plan, () => {
+      if (swap === 'recovery' && displaced && !recovering) {
+        recovering = true;
+        throw new Error('injected recovery');
+      }
+      if (swap === 'dirty editor' && changed) throw new Error('unsaved changes');
+    }).catch(e => e);
+    assert.ok(changed);
+    assert.ok(error instanceof RecoveryError);
+    assert.deepEqual(await fs.readFile(path.join(root, error.backups[0], 'SKILL.md')), original);
+    if (swap !== 'last link') await assert.rejects(fs.access(path.join(target, 'SKILL.md')), { code: 'ENOENT' });
+  });
+}
+
 for (const phase of ['publication', 'restoration']) {
   test('preserves a concurrently recreated empty Skill directory during ' + phase, async t => {
     const root = await workspace(t);
@@ -276,16 +318,17 @@ for (const phase of ['publication', 'restoration']) {
     const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
     const target = path.join(root, plan.changes[0].target);
     const original = await fs.readFile(path.join(target, 'SKILL.md'));
-    const mkdir = fs.mkdir;
+    const sync = require('node:fs');
+    const mkdir = sync.mkdirSync;
     let competing;
     let attempts = 0;
-    t.mock.method(fs, 'mkdir', async (folder, options) => {
+    t.mock.method(sync, 'mkdirSync', (folder, options) => {
       if (projectName(folder) === target) {
         attempts++;
         if (phase === 'restoration' && attempts === 1) throw new Error('injected publish failure');
         if (!competing) {
-          await mkdir(target);
-          competing = await fs.lstat(target, { bigint: true });
+          mkdir(target);
+          competing = sync.lstatSync(target, { bigint: true });
         }
       }
       return mkdir(folder, options);
@@ -311,17 +354,18 @@ test('retains the displaced Skill when an open file changes during directory pub
   const original = await fs.readFile(file, 'utf8');
   let handle;
   const rename = fs.rename;
-  const mkdir = fs.mkdir;
+  const sync = require('node:fs');
+  const mkdir = sync.mkdirSync;
   let previous;
   t.mock.method(fs, 'rename', async (from, to) => {
     await rename(from, to);
     if (projectName(from) === target) previous = projectName(to);
   });
-  t.mock.method(fs, 'mkdir', async (folder, options) => {
+  t.mock.method(sync, 'mkdirSync', (folder, options) => {
     if (projectName(folder) === target) {
       // Windows prevents a directory rename with an open child. Open the same inode after displacement.
-      handle = await fs.open(path.join(previous, relative), 'a');
-      await handle.write(' saved during publish');
+      handle = sync.openSync(path.join(previous, relative), 'a');
+      sync.writeSync(handle, ' saved during publish');
     }
     return mkdir(folder, options);
   });
@@ -331,7 +375,7 @@ test('retains the displaced Skill when an open file changes during directory pub
     assert.equal(await fs.readFile(file, 'utf8'), original);
     assert.equal(await fs.readFile(path.join(previous, relative), 'utf8'), original + ' saved during publish');
   } finally {
-    await handle?.close();
+    if (handle !== undefined) sync.closeSync(handle);
   }
 });
 

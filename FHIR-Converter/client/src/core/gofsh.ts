@@ -1,6 +1,9 @@
 // Copyright Service Well AB. Licensed under Apache-2.0.
 import { execFile } from 'node:child_process';
-import { linkSync, lstatSync, renameSync } from 'node:fs';
+import {
+	closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, openSync,
+	realpathSync, renameSync, unlinkSync, writeFileSync
+} from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -35,30 +38,38 @@ export async function resolveGoFsh(configured: string, roots: string[], searchPa
 			} catch { /* Missing or inaccessible PATH entry. */ }
 		}
 	}
+	async function candidate(file: string): Promise<GoFsh | undefined> {
+		let script = file;
+		if (windows && /\.cmd$/i.test(file)) {
+			// npm creates different launcher locations for global and prefix installs.
+			if (path.basename(file).toLowerCase() !== 'gofsh.cmd') return;
+			const dir = path.dirname(file);
+			const pkg = path.basename(dir) === '.bin' ? path.resolve(dir, '../gofsh') : path.join(dir, 'node_modules/gofsh');
+			const manifest = await find([path.join(pkg, 'package.json')], fs.constants.R_OK);
+			if (!manifest) return;
+			const { name, bin } = JSON.parse(await fs.readFile(manifest, 'utf8'));
+			const entry = typeof bin === 'string' ? bin : bin?.gofsh;
+			if (name !== 'gofsh' || typeof entry !== 'string' || !inside(pkg, path.resolve(pkg, entry))) return;
+			script = await find([path.resolve(pkg, entry)], fs.constants.R_OK);
+			if (!script || !/\.[cm]?js$/i.test(script)) return;
+		}
+		if (/\.[cm]?js$/i.test(script)) {
+			const node = await find(dirs.map(dir => path.join(dir, windows ? 'node.exe' : 'node')), fs.constants.X_OK);
+			return node && { command: node, args: [script] };
+		}
+		if (windows && !/\.exe$/i.test(file)) return;
+		await fs.access(file, fs.constants.X_OK);
+		return { command: file, args: [] };
+	}
 	const names = windows ? ['gofsh.exe', 'gofsh.cmd'] : ['gofsh'];
-	const file = await find(configured ? [configured] : dirs.flatMap(dir => names.map(name => path.join(dir, name))), fs.constants.R_OK);
-	if (!file) return;
-	let script = file;
-	if (windows && /\.cmd$/i.test(file)) {
-		// npm creates different launcher locations for global and prefix installs.
-		if (path.basename(file).toLowerCase() !== 'gofsh.cmd') return;
-		const dir = path.dirname(file);
-		const pkg = path.basename(dir) === '.bin' ? path.resolve(dir, '../gofsh') : path.join(dir, 'node_modules/gofsh');
-		const manifest = await find([path.join(pkg, 'package.json')], fs.constants.R_OK);
-		if (!manifest) return;
-		const { name, bin } = JSON.parse(await fs.readFile(manifest, 'utf8'));
-		const entry = typeof bin === 'string' ? bin : bin?.gofsh;
-		if (name !== 'gofsh' || typeof entry !== 'string' || !inside(pkg, path.resolve(pkg, entry))) return;
-		script = await find([path.resolve(pkg, entry)], fs.constants.R_OK);
-		if (!script || !/\.[cm]?js$/i.test(script)) return;
+	const paths = configured ? [configured] : dirs.flatMap(dir => names.map(name => path.join(dir, name)));
+	for (const entry of paths) {
+		const file = await find([entry], fs.constants.R_OK);
+		if (!file) continue;
+		// A stale npm shim or non-executable candidate must not hide a later installation.
+		const tool = await candidate(file).catch(() => undefined);
+		if (tool) return tool;
 	}
-	if (/\.[cm]?js$/i.test(script)) {
-		const node = await find(dirs.map(dir => path.join(dir, windows ? 'node.exe' : 'node')), fs.constants.X_OK);
-		return node && { command: node, args: [script] };
-	}
-	if (windows && !/\.exe$/i.test(file)) return;
-	await fs.access(file, fs.constants.X_OK);
-	return { command: file, args: [] };
 }
 
 async function isolated<T>(work: (dir: string) => Promise<T>): Promise<T> {
@@ -122,32 +133,72 @@ export function exampleRevision(file: string): string | null {
 	return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
 }
 
-// Check every parent before creating a directory. Replace the file only after conversion succeeds.
+// Check each path component before creating the next. Keep directory identity
+// across staging, including on hosts without descriptor-relative path support.
+function outputDirectory(root: string, parent: string) {
+	const base = realpathSync.native(root);
+	let directory = base;
+	for (const part of path.relative(root, parent).split(path.sep).filter(Boolean)) {
+		directory = path.join(directory, part);
+		try { mkdirSync(directory); } catch (error) {
+			if (error.code !== 'EEXIST') throw error;
+		}
+		if (!lstatSync(directory).isDirectory()) throw new Error('Unsafe output directory');
+	}
+	const original = lstatSync(directory, { bigint: true });
+	const check = () => {
+		const current = lstatSync(parent, { bigint: true });
+		if (!current.isDirectory() || current.ino !== original.ino || current.dev !== original.dev ||
+			path.relative(directory, realpathSync.native(parent))) throw new Error('Output directory changed');
+	};
+	check();
+	// Linux exposes descriptor-relative paths to Node through procfs.
+	if (process.platform !== 'linux') return { directory, check, close() {} };
+	const fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+	try {
+		const bound = fstatSync(fd, { bigint: true });
+		if (bound.dev !== original.dev || bound.ino !== original.ino) throw new Error('Output directory changed');
+		return { directory: '/proc/self/fd/' + fd, check, close: () => closeSync(fd) };
+	} catch (error) {
+		closeSync(fd);
+		throw error;
+	}
+}
+
 export async function saveExample(root: string, file: string, content: string,
 	expected = exampleRevision(file), stillCurrent = () => true) {
 	const target = examplePath(root, '', file);
-	let parent = root;
-	for (const part of path.relative(root, path.dirname(target)).split(path.sep).filter(Boolean)) {
-		parent = path.join(parent, part);
-		try { await fs.mkdir(parent); } catch (error) {
-			if (error.code !== 'EEXIST') throw error;
-		}
-		if (!(await fs.lstat(parent)).isDirectory()) throw new Error('Unsafe output directory');
-	}
-	const pending = path.join(parent, '.' + randomUUID() + '.tmp');
-	const handle = await fs.open(pending, 'wx', 0o600);
+	const parent = outputDirectory(root, path.dirname(target));
+	const pending = path.join(parent.directory, '.' + randomUUID() + '.tmp');
+	const destination = path.join(parent.directory, path.basename(target));
 	try {
+		// Open exclusively. Verify both the parent and the opened file before writing any FSH.
+		const fd = openSync(pending, 'wx', 0o600);
+		let staged: import('node:fs').BigIntStats | undefined;
+		const sameFile = () => {
+			const current = lstatSync(pending, { bigint: true, throwIfNoEntry: false });
+			return staged && current?.isFile() && current.dev === staged.dev && current.ino === staged.ino;
+		};
 		try {
-			await handle.writeFile(content);
+			try {
+				staged = fstatSync(fd, { bigint: true });
+				parent.check();
+				if (staged.nlink !== BigInt(1) || !sameFile()) throw new Error('Staging file changed');
+				writeFileSync(fd, content);
+			} finally {
+				closeSync(fd);
+			}
+			// No await between the final source, editor, directory and target checks and publication.
+			if (!stillCurrent()) return false;
+			parent.check();
+			if (!sameFile() || exampleRevision(destination) !== expected) return false;
+			if (expected === null) linkSync(pending, destination);
+			else renameSync(pending, destination);
+			return true;
 		} finally {
-			await handle.close();
+			if (sameFile()) unlinkSync(pending);
 		}
-		// Avoid yielding to another editor event between the final check and publication.
-		if (!stillCurrent() || exampleRevision(target) !== expected) return false;
-		if (expected === null) linkSync(pending, target);
-		else renameSync(pending, target);
-		return true;
 	} finally {
-		await fs.rm(pending, { force: true });
+		parent.close();
 	}
 }

@@ -46,6 +46,9 @@ test('reject relative paths, shell fragments, workspace tools and workspace link
 
 test('discover npm launcher on PATH without executing Windows cmd or PowerShell', async t => {
   const dir = temp(t);
+  const stale = temp(t);
+  const staleFile = path.join(stale, process.platform === 'win32' ? 'gofsh.cmd' : 'gofsh');
+  fs.writeFileSync(staleFile, 'not executable', { mode: 0o600 });
   const script = path.join(dir, 'node_modules/gofsh/bin.cjs');
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, "console.log('goFSH v2.6.1')", { mode: 0o700 });
@@ -55,7 +58,9 @@ test('discover npm launcher on PATH without executing Windows cmd or PowerShell'
   } else {
     fs.symlinkSync(script, path.join(dir, 'gofsh'));
   }
-  const tool = await resolveGoFsh('', [], dir + path.delimiter + path.dirname(process.execPath));
+  const search = [stale, dir, path.dirname(process.execPath)].join(path.delimiter);
+  assert.equal(await resolveGoFsh(staleFile, [], search), undefined);
+  const tool = await resolveGoFsh('', [], search);
   assert.deepEqual(tool.args, [fs.realpathSync.native(script)]);
   assert.equal(await probeGoFsh(tool), true);
   fs.writeFileSync(script, "console.log('another tool')");
@@ -293,6 +298,59 @@ for (const edit of ['saved', 'created', 'deleted', 'dirty alias']) {
     else assert.equal(fs.readFileSync(output, 'utf8'), edit === 'dirty alias' ? 'Instance: Original' : 'Instance: User edit');
   });
 }
+
+test('unsaved FSH edits through a linked folder prevent replacement', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  const output = path.join(h.root, 'input/fsh/Example.fsh');
+  await saveExample(h.root, output, 'original');
+  const alias = path.join(h.root, 'linked');
+  fs.symlinkSync(path.dirname(output), alias, 'junction');
+  h.workspace.textDocuments.push({ uri: { scheme: 'file', fsPath: path.join(alias, 'Example.fsh') }, isDirty: true });
+  h.gofsh.saveExample = saveExample;
+  await h.transform();
+  assert.equal(fs.readFileSync(output, 'utf8'), 'original');
+});
+
+test('saving the source as staging starts discards the obsolete output', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  const output = path.join(h.root, 'input/fsh/Example.fsh');
+  await saveExample(h.root, output, 'original');
+  let staged = false;
+  h.gofsh.saveExample = (...args) => {
+    staged = true;
+    fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"updated"}');
+    return saveExample(...args);
+  };
+  await h.transform();
+  assert.ok(staged);
+  assert.equal(fs.readFileSync(output, 'utf8'), 'original');
+  assert.deepEqual(fs.readdirSync(path.dirname(output)), ['Example.fsh']);
+});
+
+test('a replaced parent cannot redirect the staged example into another folder', async t => {
+  const root = temp(t);
+  const outside = temp(t);
+  const parent = path.join(root, 'examples');
+  fs.mkdirSync(parent);
+  const file = path.join(parent, 'Example.fsh');
+  let changed = false;
+  const swap = () => {
+    if (!changed) {
+      fs.renameSync(parent, path.join(root, 'moved'));
+      fs.symlinkSync(outside, parent, 'junction');
+      changed = true;
+    }
+    return true;
+  };
+  await assert.rejects(saveExample(root, file, 'private example', null, swap), /Output directory changed/);
+  assert.ok(changed);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.equal(fs.existsSync(path.join(root, 'moved/Example.fsh')), false);
+});
 
 for (const shared of [true, false]) {
   test('delayed transformation display respects ' + (shared ? 'newer generation for the same output' : 'independent outputs'), async t => {

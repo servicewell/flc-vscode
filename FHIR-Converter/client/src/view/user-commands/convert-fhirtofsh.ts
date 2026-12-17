@@ -19,7 +19,7 @@
  */
 
 import * as fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import { platform } from 'node:process';
 import * as vscode from 'vscode';
@@ -155,8 +155,15 @@ export async function convertFhirToFshCommand(uri?: vscode.Uri) {
 
 function dirty(file: string) {
 	const key = outputKey(path.resolve(file));
-	return vscode.workspace.textDocuments.some(doc =>
-		doc.isDirty && doc.uri.scheme === 'file' && outputKey(path.resolve(doc.uri.fsPath)) === key);
+	const pending = vscode.workspace.textDocuments.filter(doc => doc.isDirty && doc.uri.scheme === 'file');
+	if (pending.some(doc => outputKey(path.resolve(doc.uri.fsPath)) === key)) return true;
+	if (!pending.length) return false;
+	// Follow links only for identity checks. An editor can use another name for the same file.
+	const current = statSync(file, { bigint: true, throwIfNoEntry: false });
+	return !!current && pending.some(doc => {
+		const other = statSync(doc.uri.fsPath, { bigint: true, throwIfNoEntry: false });
+		return other && current.dev === other.dev && current.ino === other.ino;
+	});
 }
 
 async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
@@ -194,11 +201,9 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
-		// The source can be edited and saved again while GoFSH runs.
-		if (await fs.readFile(file, 'utf8') !== json) return;
+		// A save clears isDirty, so compare the actual source again at publication.
 		const stillCurrent = () => generations.get(key) === generation && vscode.workspace.isTrusted &&
-			detection === available && !dirty(file) && !dirty(output);
-		if (!stillCurrent()) return;
+			detection === available && !dirty(file) && !dirty(output) && readFileSync(file, 'utf8') === json;
 		const save = saveExample(config.root, output, fsh, generation.revision, stillCurrent);
 		saves.set(key, save);
 		try {

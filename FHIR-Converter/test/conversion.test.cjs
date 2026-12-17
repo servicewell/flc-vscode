@@ -44,18 +44,35 @@ test('Restricted Mode ignores the override, including after trust changes', () =
   assert.equal(reads, 2);
 });
 
-test('Windows setup recommends an existing retry command in the extension root', () => {
-  const lines = [];
-  load('client/scripts/install-engine.js', {
-    os: { platform: () => 'win32' },
-    fs: { existsSync: p => p.endsWith('install-engine.sh') },
-    child_process: { execFileSync() { throw new Error('Bash unavailable'); } }
-  }, { warn: line => lines.push(line) });
-  assert.match(lines.join('\n'), /FHIR-Converter directory/);
-  const command = lines.map(l => l.trim()).find(l => l.startsWith('node '));
-  assert.equal(command, 'node client/scripts/install-engine.js');
-  assert.ok(fs.existsSync(path.resolve(__dirname, '..', command.slice(5))));
-});
+// The retired entry points must never download a preview or replace the source build.
+for (const ext of ['js', 'sh']) {
+  test('legacy .' + ext + ' setup fails with migration instructions and preserves the Engine', t => {
+    const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
+    if (ext === 'sh' && !fs.existsSync(bash)) return t.skip('Bash unavailable');
+    const client = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC legacy '));
+    t.after(() => fs.rmSync(client, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(client, 'scripts'));
+    const script = 'scripts/install-engine.' + ext;
+    fs.copyFileSync(path.resolve(__dirname, '../client', script), path.join(client, script));
+    const engine = path.join(client, 'engine');
+    for (const installed of [false, true]) {
+      if (installed) {
+        fs.mkdirSync(engine);
+        fs.writeFileSync(path.join(engine, 'existing.dll'), 'keep');
+      }
+      const result = require('node:child_process').spawnSync(ext === 'js' ? process.execPath : bash,
+        ext === 'js' ? [script] : ['--noprofile', '--norc', script], {
+          cwd: client, encoding: 'utf8', windowsHide: true, timeout: 10000,
+          env: { ...process.env, PATH: '', BASH_ENV: '' }
+        });
+      assert.ifError(result.error);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /FHIR-Converter\/BUILDING\.md/);
+      assert.deepEqual(fs.readdirSync(client).sort(), installed ? ['engine', 'scripts'] : ['scripts']);
+      if (installed) assert.equal(fs.readFileSync(path.join(engine, 'existing.dll'), 'utf8'), 'keep');
+    }
+  });
+}
 
 test('the launch task emits both suite runners before bundling', () => {
   for (const project of ['client', 'server']) {

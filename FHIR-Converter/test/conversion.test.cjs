@@ -80,9 +80,15 @@ for (const diff of [false, true]) {
       getHistory: () => ['output', 'original']
     };
     const settings = { getWorkspaceState: key => key, getWorkspaceConfiguration: key => key === 'enableDiffView' && diff };
+    const started = [], finished = [];
     const { convertCommand } = load('client/out/view/user-commands/convert.js', {
       vscode: { window, TabInputText, TabInputTextDiff, Uri: { file: f => f }, ViewColumn: { Three: 3 }, StatusBarAlignment: {} },
       fs: { existsSync: () => exists },
+      './convert-fhirtofsh': {
+        beginFhirTransformation() { const token = Symbol(); started.push(token); return token; },
+        onFhirResult(input, result, token) { assert.equal(token, started.at(-1)); },
+        finishFhirTransformation(token) { finished.push(token); }
+      },
       '../../core/globals': { globals: { settingManager: settings } },
       '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
       '../../extension': { logChannel: { appendLine() {} } },
@@ -101,6 +107,12 @@ for (const diff of [false, true]) {
     await convertCommand(true, true);
     assert.equal(closed.length, 1);
     assert.equal(closed[0], output);
+    assert.equal(started.length, 2);
+    assert.deepEqual(finished, started);
+    converter.convert = () => { throw new Error('Engine failed'); };
+    await assert.rejects(convertCommand(true, true), /Engine failed/);
+    assert.equal(started.length, 3);
+    assert.deepEqual(finished, started);
   });
 }
 
@@ -188,7 +200,8 @@ function extensionFixture(eager = false, root) {
     './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
     './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
     './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
-    ...Object.fromEntries(['convert-fhirtofsh',
+    './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {} },
+    ...Object.fromEntries([
       'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
   }, console, code);
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });

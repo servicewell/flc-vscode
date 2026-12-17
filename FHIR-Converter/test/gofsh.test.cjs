@@ -1,0 +1,329 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+const { createRequire } = require('node:module');
+const { resolveGoFsh, probeGoFsh, generateExample, saveExample, examplePath } = require('../client/out/core/gofsh');
+const pkg = require('../package.json');
+const command = pkg.name + '.convertFhirToFsh';
+
+function temp(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'FLC & $ test ')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('official manual conversion is optional, all FLC example menus require trust and GoFSH', () => {
+  assert.ok(!pkg.extensionDependencies && !pkg.extensionPack);
+  assert.ok(pkg.contributes.commands.some(c => c.command === pkg.name + '.createConverterWorkspace'));
+  assert.equal(pkg.contributes.configuration.properties[pkg.name + '.gofshPath'].scope, 'machine');
+  const actions = pkg.contributes.commands.filter(c => /fsh/i.test(c.command));
+  assert.deepEqual(actions.map(c => c.command), [command]);
+  for (const menu of ['editor/context', 'explorer/context', 'commandPalette']) {
+    const { when } = pkg.contributes.menus[menu].find(c => c.command === command);
+    assert.ok(when.includes('isWorkspaceTrusted') && when.includes(pkg.name + '.gofshAvailable'));
+    assert.match(when, /resourceScheme == file/);
+  }
+  for (const folder of ['..', '../client', '../server']) {
+    const lock = require(folder + '/package-lock.json');
+    assert.ok(!Object.keys(lock.packages).some(p => /\/(gofsh|sql\.js|fsh-sushi|fhir-package-loader)$/.test(p)));
+  }
+});
+
+test('reject relative paths, shell fragments, workspace tools and workspace links', async t => {
+  const dir = temp(t);
+  const workspace = path.join(dir, 'project');
+  fs.mkdirSync(workspace);
+  const file = path.join(workspace, 'gofsh.cjs');
+  fs.writeFileSync(file, 'throw Error("must not run")');
+  fs.symlinkSync(workspace, path.join(dir, 'link'), 'junction');
+  for (const name of ['', './gofsh', 'gofsh --flag', file, path.join(dir, 'link/gofsh.cjs')]) {
+    assert.equal(await resolveGoFsh(name, [workspace], '.'), undefined);
+  }
+});
+
+test('discover npm launcher on PATH without executing Windows cmd or PowerShell', async t => {
+  const dir = temp(t);
+  const script = path.join(dir, 'node_modules/gofsh/bin.cjs');
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(script, "console.log('goFSH v2.6.1')", { mode: 0o700 });
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(dir, 'gofsh.cmd'), 'exit /b 31');
+    fs.writeFileSync(path.join(dir, 'node_modules/gofsh/package.json'), '{"name":"gofsh","bin":{"gofsh":"bin.cjs"}}');
+  } else {
+    fs.symlinkSync(script, path.join(dir, 'gofsh'));
+  }
+  const tool = await resolveGoFsh('', [], dir + path.delimiter + path.dirname(process.execPath));
+  assert.deepEqual(tool.args, [fs.realpathSync.native(script)]);
+  assert.equal(await probeGoFsh(tool), true);
+  fs.writeFileSync(script, "console.log('another tool')");
+  assert.equal(await probeGoFsh(tool), false);
+});
+
+const resource = '{"resourceType":"Patient","id":"synthetic"}';
+const mapping = { input: 'sample.hl7', output: 'Example.fsh', title: 'A "quote" $&', description: 'two\nlines' };
+test('stage only one input, escape metadata and clean up on success and CLI errors', async t => {
+  const dir = temp(t);
+  const file = path.join(dir, 'fake tool.cjs');
+  const record = path.join(dir, 'cwd.txt');
+  const tool = { command: process.execPath, args: [file] };
+  const script = `
+    const fs = require('node:fs'), assert = require('node:assert/strict');
+    fs.writeFileSync(${JSON.stringify(record)}, process.cwd());
+    assert.deepEqual(process.argv.slice(2), ['in', '--out', 'out', '--style', 'single-file', '--log-level', 'error']);
+    assert.deepEqual(fs.readdirSync('in'), ['resource.json']);
+    assert.equal(fs.readFileSync('in/resource.json','utf8'), ${JSON.stringify(resource)});
+    fs.mkdirSync('out/input/fsh', {recursive:true});
+    fs.writeFileSync('out/input/fsh/resources.fsh', 'Instance: test\\r\\nInstanceOf: Patient\\r\\nUsage: #example\\r\\n');
+  `;
+  fs.writeFileSync(file, script);
+  const output = await generateExample(tool, '\uFEFF' + resource, mapping);
+  assert.equal(output.replace(/\r/g, ''), 'Instance: test\nInstanceOf: Patient\nTitle: "A \\"quote\\" $&"\nDescription: "two\\nlines"\nUsage: #example\n');
+  assert.equal(fs.existsSync(fs.readFileSync(record, 'utf8')), false);
+  for (const failure of ['process.exit(2)', "console.log('1 Error')",
+    "fs.writeFileSync('out/input/fsh/resources.fsh','')", "fs.writeFileSync('out/input/fsh/extra.fsh','x')"]) {
+    fs.writeFileSync(file, script + failure);
+    await assert.rejects(generateExample(tool, resource, mapping));
+    assert.equal(fs.existsSync(fs.readFileSync(record, 'utf8')), false);
+  }
+  await assert.rejects(generateExample(tool, '{}', mapping), /FHIR resource/);
+});
+
+test('confine .fsh writes, reject linked parents and safely replace a mapped file', async t => {
+  const root = temp(t);
+  const outside = temp(t);
+  for (const name of ['../../bad.fsh', 'file.json', path.join(outside, 'bad.fsh')]) {
+    assert.throws(() => examplePath(root, 'examples', name));
+  }
+  fs.symlinkSync(outside, path.join(root, 'escape'), 'junction');
+  await assert.rejects(saveExample(root, path.join(root, 'escape', 'nested', 'bad.fsh'), 'test'));
+  assert.deepEqual(fs.readdirSync(outside), []);
+  const file = examplePath(root, 'examples & samples', 'ok.fsh');
+  await saveExample(root, file, 'first');
+  await saveExample(root, file, 'second');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'second');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['ok.fsh']);
+});
+
+function host(t) {
+  const root = temp(t);
+  const localFile = name => ({ scheme: 'file', fsPath: path.join(root, name) });
+  const result = localFile('result.json');
+  fs.writeFileSync(result.fsPath, resource);
+  const calls = [], notices = [], states = [];
+  const examples = { enabled: true, autoGenerateOnTransform: true, outputExamplesFolder: 'input/fsh', generateExampleFrom: [mapping] };
+  const host = { root, result, input: localFile(mapping.input).fsPath, examples, calls, notices, states, installed: true };
+  const noop = () => ({});
+  const workspace = host.workspace = {
+    isTrusted: false, workspaceFolders: [{ uri: localFile('') }], textDocuments: [],
+    getConfiguration: () => ({ get: () => '' }),
+    createFileSystemWatcher: () => ({ onDidChange: noop, onDidCreate: noop, onDidDelete: noop }),
+    onDidGrantWorkspaceTrust: cb => { host.refresh = cb; }, onDidChangeWorkspaceFolders: noop, onDidChangeConfiguration: noop,
+  };
+  const vscode = {
+    workspace, commands: { executeCommand: (_, key, state) => states.push([key, state]) },
+    window: { showInformationMessage: async msg => { notices.push(msg); }, onDidChangeWindowState: noop, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
+      activeTextEditor: { document: { uri: { scheme: 'untitled' }, getText: () => assert.fail('Read virtual editor') } } },
+    Uri: { file: f => f, joinPath: (_, f) => f }, ViewColumn: { Four: 4 }
+  };
+  const deps = {
+    vscode, '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
+    '../../core/gofsh': {
+      resolveGoFsh: async () => { calls.push('resolve'); return host.installed ? {} : undefined; },
+      probeGoFsh: async () => true, examplePath,
+      generateExample: async (_, json) => { calls.push(json); if (host.fail) throw new Error('confidential'); return 'new'; },
+      saveExample: async (_, file) => calls.push(file)
+    }
+  };
+  host.gofsh = deps['../../core/gofsh'];
+  const filename = path.resolve(__dirname, '../client/out/view/user-commands/convert-fhirtofsh.js');
+  const local = createRequire(filename);
+  host.api = {};
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports: host.api, require: id => deps[id] ?? local(id) });
+  const store = new Map();
+  host.api.registerExampleGeneration({ subscriptions: [], asAbsolutePath: f => f, workspaceState: {
+    get: key => store.get(key), update: (key, value) => store.set(key, value)
+  }});
+  host.transform = async () => {
+    const generation = host.api.beginFhirTransformation(host.input);
+    try {
+      await host.api.onFhirResult(host.input, host.result.fsPath, generation);
+    } finally {
+      host.api.finishFhirTransformation(generation);
+    }
+  };
+  return host;
+}
+
+test('trust, enabled mappings and a working CLI control context and execution independently', async t => {
+  const h = host(t);
+  const run = () => h.transform();
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await run();
+  await tick();
+  assert.deepEqual(h.states.at(-1), [pkg.name + '.gofshAvailable', false]);
+  assert.deepEqual(h.calls, []);
+  h.workspace.isTrusted = true;
+  h.examples.enabled = false;
+  h.refresh();
+  await run();
+  assert.deepEqual(h.calls, []);
+  h.examples.enabled = true;
+  assert.deepEqual(h.notices, []);
+  h.installed = false;
+  h.refresh();
+  await run();
+  await tick();
+  assert.deepEqual(h.calls, ['resolve']);
+  await run();
+  assert.equal(h.notices.length, 1);
+  assert.match(h.notices[0], /security findings/);
+  assert.equal(h.states.at(-1)[1], false);
+  h.installed = true;
+  h.refresh();
+  await tick();
+  assert.equal(h.states.at(-1)[1], true);
+  await run();
+  assert.deepEqual(h.calls.slice(-2), [resource, path.join(h.root, 'input/fsh/Example.fsh')]);
+  h.workspace.isTrusted = false;
+  await run();
+  assert.equal(h.calls.length, 4);
+});
+
+test('explicit mapped action uses selected saved result, skips unrelated or dirty files and isolates errors', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.examples.autoGenerateOnTransform = false;
+  h.refresh();
+  await h.transform();
+  await h.api.convertFhirToFshCommand();
+  await h.api.convertFhirToFshCommand({ scheme: 'file', fsPath: path.join(h.root, 'unrelated.json') });
+  h.workspace.textDocuments.push({ uri: h.result, isDirty: true });
+  await h.api.convertFhirToFshCommand(h.result);
+  assert.deepEqual(h.calls, ['resolve']);
+  h.workspace.textDocuments.length = 0;
+  await h.api.convertFhirToFshCommand(h.result);
+  assert.deepEqual(h.calls.slice(-2), [resource, path.join(h.root, 'input/fsh/Example.fsh')]);
+  h.examples.autoGenerateOnTransform = true;
+  h.fail = true;
+  await h.transform();
+  assert.doesNotMatch(h.notices.join('\n'), /confidential|synthetic/);
+  assert.equal(h.calls.filter(item => item.endsWith('.fsh')).length, 1);
+});
+
+test('a late GoFSH conversion cannot overwrite a newer generation for the same output', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  h.gofsh.generateExample = async (_, json) => {
+    if (json === resource) {
+      started.resolve();
+      await release.promise;
+      return 'Instance: Older';
+    }
+    return 'Instance: Newer';
+  };
+  h.gofsh.saveExample = saveExample;
+
+  const older = h.transform();
+  await started.promise;
+  fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"newer"}');
+  const output = path.join(h.root, 'input/fsh/Example.fsh');
+  try {
+    await h.api.convertFhirToFshCommand(h.result);
+    assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
+  } finally {
+    release.resolve();
+    await older;
+  }
+  assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
+  assert.deepEqual(h.notices, []);
+});
+
+for (const edit of ['unsaved', 'saved']) {
+  test(`automatic GoFSH preserves the mapped example after a source edit (${edit}) during conversion`, async t => {
+    const h = host(t);
+    h.workspace.isTrusted = true;
+    h.refresh();
+    const output = path.join(h.root, 'input/fsh/Example.fsh');
+    await saveExample(h.root, output, 'Instance: Existing');
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    h.gofsh.generateExample = async () => {
+      started.resolve();
+      return finish.promise;
+    };
+    h.gofsh.saveExample = saveExample;
+
+    const pending = h.transform();
+    await started.promise;
+    if (edit === 'unsaved') h.workspace.textDocuments.push({ uri: h.result, isDirty: true });
+    else fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"edited"}');
+    finish.resolve('Instance: Stale');
+    await pending;
+
+    assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Existing');
+    assert.deepEqual(h.notices, []);
+  });
+}
+
+for (const shared of [true, false]) {
+  test('delayed transformation display respects ' + (shared ? 'newer generation for the same output' : 'independent outputs'), async t => {
+    const h = host(t);
+    const second = path.join(h.root, 'second.json');
+    const target = shared ? mapping.output : 'Second.fsh';
+    h.examples.generateExampleFrom.push({ ...mapping, input: 'second.hl7', output: target });
+    fs.writeFileSync(second, '{"resourceType":"Patient","id":"newer"}');
+    h.workspace.isTrusted = true;
+    h.refresh();
+    h.gofsh.generateExample = async (_, json) => 'Instance: ' + JSON.parse(json).id;
+    h.gofsh.saveExample = saveExample;
+
+    const displaying = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const files = [h.result.fsPath, second];
+    let input = h.input;
+    const converter = { convert: () => ({ resultFile: files.shift() }) };
+    const settings = { getWorkspaceState: key => key === 'flc.activeDataPath' ? input : 'template.liquid',
+      getWorkspaceConfiguration: () => false };
+    const deps = {
+      vscode: { StatusBarAlignment: {}, Uri: { file: f => f }, ViewColumn: {},
+        window: { createStatusBarItem: () => ({ show() {}, hide() {} }), showTextDocument() {}, tabGroups: { all: [] } } },
+      './convert-fhirtofsh': h.api,
+      '../../core/globals': { globals: { settingManager: settings } },
+      '../../core/converter/converter-factory': { ConverterEngineFactory: { getInstance: () => ({ createConverter: () => converter }) } },
+      '../../extension': {}, '../../i18n/localize': {},
+      '../common/diagnostic/used-segments-diagnostic': { clearDiagnostics() {} },
+      '../common/file-dialog/file-dialog-interaction': { getUnsavedFiles: () => [], isDirtyFile: () => false },
+      '../common/editor/show-differential-view': {},
+      '../common/editor/show-result-editor': { async showResultEditor(file) {
+        if (file === h.result.fsPath) {
+          displaying.resolve();
+          await resume.promise;
+        }
+      } }
+    };
+    const filename = path.resolve(__dirname, '../client/out/view/user-commands/convert.js');
+    const local = createRequire(filename);
+    const api = {};
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports: api, require: id => deps[id] ?? local(id) });
+    const read = name => fs.readFileSync(path.join(h.root, 'input/fsh', name), 'utf8');
+    const first = api.convertCommand(false, false);
+    await displaying.promise;
+    try {
+      input = path.join(h.root, 'second.hl7');
+      await api.convertCommand(true, true);
+      assert.equal(read(target), 'Instance: newer');
+    } finally {
+      resume.resolve();
+      await first;
+    }
+    assert.equal(read(target), 'Instance: newer');
+    if (!shared) assert.equal(read(mapping.output), 'Instance: synthetic');
+    assert.deepEqual(h.notices, []);
+  });
+}

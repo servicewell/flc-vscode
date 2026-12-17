@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: servicewell/flc-engine
-          ref: 10fd4afd9c0260ee157d25d7bb8e3bddb33310f8
+          ref: fa409b6722beea27a30754d13189dab4c559a769
           path: approved-engine
           persist-credentials: false
       - name: Install locked dependencies without the historical Engine downloader

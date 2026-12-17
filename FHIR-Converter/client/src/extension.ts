@@ -57,6 +57,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	const convertWithoutValidation = () => convertCommand(false, false);
 	// Workspace creation must still be available when the current project cannot start.
 	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', createConverterWorkspaceCommand);
+	registerCommand(context, 'vscode-fhir-liquid-converter.convertFhirToFsh', convertFhirToFshCommand);
 	const converterCommands = {
 		updateTemplateFolder: updateTemplateFolderCommand,
 		convert: () => convertCommand(true, false),
@@ -66,7 +67,6 @@ export async function activate(context: vscode.ExtensionContext) {
 		batchConvert: batchConvertCommand,
 		selectData: selectDataCommand,
 		selectTemplate: selectTemplateCommand,
-		convertFhirToFsh: convertFhirToFshCommand,
 	};
 	for (const [command, run] of Object.entries(converterCommands)) {
 		registerCommand(context, `vscode-fhir-liquid-converter.${command}`, async (uri: vscode.Uri) => {

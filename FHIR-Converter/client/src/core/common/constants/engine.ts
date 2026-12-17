@@ -7,7 +7,6 @@ import * as path from 'path';
 
 export const MissingMetadataMessage = 'Could not find metadata.json in template directory';
 export const DefaultResultType = 'json';
-export const DefaultResultFile = 'temp.txt';
 export const DefaultEngineExecutable = 'dotnet';
 export const DefaultEngineAssembly = 'Microsoft.Health.Fhir.Liquid.Converter.Tool.dll';
 export const DefaultEngineExecCmd = DefaultEngineExecutable + ' ' + DefaultEngineAssembly;

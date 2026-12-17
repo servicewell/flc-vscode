@@ -146,6 +146,103 @@ test('missing metadata reaches the creation prompt, malformed metadata stays a p
   }
 });
 
+function cliFixture(t, execute) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC engine '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { FhirConverterEngine } = load('client/out/core/converter/engine/fhir-converter-engine.js', {
+    '../../../i18n/localize': { default: key => key },
+    '../../common/utils/engine-utils': {
+      checkConversionSuccess: msg => msg.Status === 'OK',
+      checkConversionHasValidationError: msg => msg.Status === 'OutputValidationError'
+    },
+    child_process: { execFileSync: (_, args) => {
+      const file = args[args.indexOf('-f') + 1];
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+      const envelope = execute(args[args.indexOf('-s') + 1], file);
+      fs.writeFileSync(file, JSON.stringify(envelope));
+    }}
+  });
+  const engine = new FhirConverterEngine(dir, path.join(dir, 'template.liquid'), dir, '', dir);
+  return { dir, convert(serializationType) {
+    fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ serializationType }));
+    return engine.process(__filename, false, false);
+  }};
+}
+
+test('isolate the CLI response and preserve raw escaping even on validation failure', t => {
+  const raw = JSON.stringify({ value: 'a"b\n\tc\\d' });
+  let response;
+  const f = cliFixture(t, (_, file) => {
+    response = file;
+    return { Status: 'OutputValidationError', RawOutput: raw, ErrorMessage: 'invalid' };
+  });
+  const existing = path.join(f.dir, 'temp.txt');
+  fs.writeFileSync(existing, 'mine');
+  const result = f.convert('json');
+  assert.equal(fs.readFileSync(result.resultFile, 'utf8'), raw);
+  assert.equal(fs.readFileSync(existing, 'utf8'), 'mine');
+  assert.equal(fs.existsSync(path.dirname(response)), false);
+});
+
+test('match the CLI serialization aliases, unwrapping XML and rejecting invalid formats', t => {
+  const formats = [];
+  const f = cliFixture(t, format => {
+    formats.push(format);
+    return { Status: 'OK', FhirResource: format === 'xml' ? { format, resource: '<Patient/>' } : {} };
+  });
+  for (const type of ['JS', 'default', ' json ', ' ', undefined]) {
+    assert.equal(path.extname(f.convert(type).resultFile), '.json');
+  }
+  const xml = f.convert(' XML ').resultFile;
+  assert.equal(path.extname(xml), '.xml');
+  assert.equal(fs.readFileSync(xml, 'utf8'), '<Patient/>');
+  for (const type of ['yaml', 5]) assert.throws(() => f.convert(type), { name: 'error.conversion' });
+  assert.deepEqual(formats, ['json', 'json', 'json', 'json', 'json', 'xml']);
+});
+
+test('only CLI postprocessing failures become validation warnings, with cleanup on every exit', t => {
+  let response, failure;
+  const f = cliFixture(t, (_, file) => { response = file; throw failure; });
+  const existing = path.join(f.dir, 'temp.txt');
+  fs.writeFileSync(existing, 'mine');
+  failure = { status: 255, stderr: Buffer.from('PostProcess failed: wrong exit') };
+  assert.throws(() => f.convert(), { name: 'error.conversion' });
+  for (const status of [-1, 255, 1, null]) {
+    failure = { status, stderr: Buffer.from('Process failed: bad template') };
+    assert.throws(() => f.convert(), { name: 'error.conversion', message: 'Process failed: bad template' });
+    assert.equal(fs.existsSync(path.dirname(response)), false);
+    assert.equal(fs.readFileSync(existing, 'utf8'), 'mine');
+  }
+  for (const status of [1401, 1405 & 255]) {
+    failure = { status, stderr: Buffer.from('PostProcess failed: invalid output') };
+    assert.equal(f.convert().validationErrorMessage, 'PostProcess failed: invalid output');
+    assert.equal(fs.existsSync(path.dirname(response)), false);
+  }
+});
+
+test('history cleanup only removes literal timestamped names for the same output', async t => {
+  const { Converter } = require('../client/out/core/converter/converter');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC history '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const converter = new Converter({}, dir);
+  const own = ['data[1]+a.b.11.xml', 'data[1]+a.b.9.xml'];
+  const unrelated = ['data1+a.b.12.xml', 'data[1]+a.b.notes.xml', 'data[1]+a.b.3.json', 'data[1]+a.b.1.2.xml'];
+  for (const file of [...own, ...unrelated]) fs.writeFileSync(path.join(dir, file), 'test');
+  const target = path.join(dir, own[0]);
+  assert.deepEqual(converter.getHistory(target).map(f => path.basename(f)), own);
+  await converter.clearHistory(target, 1, 1);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [own[0], ...unrelated].sort());
+});
+
+test('direct mapped JSON generation stays available when converter startup fails', async () => {
+  const f = extensionFixture(true);
+  f.fail = 'server';
+  await f.activate();
+  await f.commands.convertFhirToFsh('mapped.json');
+  assert.deepEqual(f.calls, ['mapped.json']);
+  assert.equal(f.attempts, 1);
+});
+
 // The bundle replaces client/out/extension.js. Transpile only the entry point
 // to inject the failing workspace and language server without global hooks.
 function extensionFixture(eager = false, root) {
@@ -200,7 +297,7 @@ function extensionFixture(eager = false, root) {
     './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
     './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
     './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
-    './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {} },
+    './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {}, convertFhirToFshCommand: uri => calls.push(uri) },
     ...Object.fromEntries([
       'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
   }, console, code);

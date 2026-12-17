@@ -41,8 +41,8 @@ includeInIG:
     enabled: true
     # Allows this block to be disabled in production pipelines if needed
 
-    autoGenerateOnTransform: true
-    # During development, automatically generate FSH examples after successful transformation
+    autoGenerateOnTransform: false
+    # Set true to generate FSH examples automatically after a successful transformation.
     # Requires an external GoFSH CLI, a trusted workspace and a FHIR JSON result.
 
     outputExamplesFolder: input/fsh/examples

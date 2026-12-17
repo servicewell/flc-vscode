@@ -67,6 +67,10 @@
 		},
 		"commands": [
 			{
+				"command": "vscode-fhir-liquid-converter.createConverterWorkspace",
+				"title": "FLC: Create or Configure Workspace"
+			},
+			{
 				"command": "vscode-fhir-liquid-converter.aiAssistance.installSkills",
 				"title": "FLC AI Assistance: Install Skills"
 			},
@@ -251,7 +255,7 @@
 		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
-		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs",
+		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs test/workspace.test.cjs",
 		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
 		"bundle": "node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile:emit && npm run bundle",

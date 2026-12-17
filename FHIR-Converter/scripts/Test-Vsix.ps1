@@ -33,6 +33,15 @@ try {
         if ((Get-FileHash assets/servicewell_logo_small.png).Hash -ne '29BC7CF335A7BBFA56913C3FB4F743BF5AC353689BD6328B0E04ECF91E00C3C2') {
             throw 'Review approval for the changed Service Well logo'
         }
+        foreach ($entry in 'extension/client/out/extension.js', 'extension/server/out/server.js') {
+            $reader = [IO.StreamReader]::new($zip.GetEntry($entry).Open())
+            try {
+                if ($reader.ReadToEnd() -match 'node_modules/(gofsh|sql\.js|fsh-sushi|fhir-package-loader)/|sql-wasm|gofshClient|WebAssembly\.instantiate') {
+                    throw "Unexpected conversion runtime in $entry"
+                }
+            } finally { $reader.Dispose() }
+        }
+        Write-Output 'Verified that the VSIX has no bundled GoFSH, SQL.js or WASM'
         $skills = @(Get-ChildItem agent-skills -Recurse -File)
         if ($skills.Count -ne 8) { throw 'Expected six Skills and two references' }
         $files = $skills + @(Get-Item assets/servicewell_logo_small.png,client/out/extension.js,server/out/server.js,LICENSE,LICENSE-MICROSOFT,NOTICE,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)

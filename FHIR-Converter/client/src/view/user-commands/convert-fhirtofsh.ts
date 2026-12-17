@@ -19,6 +19,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
@@ -28,6 +29,23 @@ import { DataFshLink, SettingManager } from '../../core/settings/settings-manage
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
 let available: Promise<GoFsh | undefined>;
+let workspaceState: vscode.Memento;
+let guide: vscode.Uri;
+const guidanceKey = ConfigurationSection + '.gofshSetupShown';
+
+async function explainMissingTool(automatic: boolean) {
+	if (automatic && workspaceState.get<boolean>(guidanceKey)) return;
+	await workspaceState.update(guidanceKey, true);
+	const action = 'Open GoFSH setting';
+	void vscode.window.showInformationMessage(
+		'IG example skipped. GoFSH is optional and its dependencies have known security findings. ' +
+		'Review the setup guide before installing a CLI separately. Choose a trusted executable outside the workspace.',
+		action, 'View setup guide'
+	).then(choice => {
+		if (choice === action) void vscode.commands.executeCommand('workbench.action.openSettings', ConfigurationSection + '.gofshPath');
+		if (choice === 'View setup guide') void vscode.commands.executeCommand('markdown.showPreview', guide);
+	});
+}
 
 function configuration() {
 	const folder = vscode.workspace.workspaceFolders?.[0];
@@ -70,6 +88,8 @@ async function recheck() {
 }
 
 export function registerExampleGeneration(context: vscode.ExtensionContext) {
+	workspaceState = context.workspaceState;
+	guide = vscode.Uri.joinPath(context.extensionUri, existsSync(context.asAbsolutePath('readme.md')) ? 'readme.md' : 'README.md');
 	const watcher = vscode.workspace.createFileSystemWatcher('**/flc-config.yaml');
 	context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh),
 		vscode.workspace.onDidGrantWorkspaceTrust(refresh),
@@ -118,7 +138,7 @@ async function generate(file: string, input: string, automatic: boolean) {
 		const detection = available;
 		const tool = await detection;
 		if (!tool) {
-			if (!automatic) vscode.window.showWarningMessage('IG example generation needs GoFSH on PATH or a valid gofshPath setting.');
+			if (detection === available && vscode.workspace.isTrusted) await explainMissingTool(automatic);
 			return;
 		}
 		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);

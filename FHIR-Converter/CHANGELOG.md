@@ -1,5 +1,6 @@
 ## 1.5.0
 
+- Add native workspace recommendations during explicit IG setup and one-time help for missing GoFSH automation.
 - Recommend HL7 FSH Language Support for manual conversions. Keep the existing FLC command ID for mapped IG examples with the optional GoFSH CLI. Remove bundled GoFSH, SQL.js and WASM.
 - Preserve the approved Service Well icon and correct the historical GitHub Octicons attribution.
 - Bundle six versioned FLC Agent Skills for Copilot, Claude Code and Codex.

@@ -4,8 +4,5 @@
 			"path": "."
 		}
 	],
-	"extensions": {
-		"recommendations": ["FHIR-Shorthand.vscode-fsh"]
-	},
 	"settings": {}
 }

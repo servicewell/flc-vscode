@@ -17,7 +17,7 @@ function temp(t) {
 
 test('official manual conversion is optional, all FLC example menus require trust and GoFSH', () => {
   assert.ok(!pkg.extensionDependencies && !pkg.extensionPack);
-  assert.ok(require('../../.vscode/extensions.json').recommendations.includes('FHIR-Shorthand.vscode-fsh'));
+  assert.ok(pkg.contributes.commands.some(c => c.command === pkg.name + '.createConverterWorkspace'));
   assert.equal(pkg.contributes.configuration.properties[pkg.name + '.gofshPath'].scope, 'machine');
   const actions = pkg.contributes.commands.filter(c => /fsh/i.test(c.command));
   assert.deepEqual(actions.map(c => c.command), [command]);
@@ -124,9 +124,9 @@ function host(t) {
   };
   const vscode = {
     workspace, commands: { executeCommand: (_, key, state) => states.push([key, state]) },
-    window: { onDidChangeWindowState: noop, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
+    window: { showInformationMessage: async msg => { notices.push(msg); }, onDidChangeWindowState: noop, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
       activeTextEditor: { document: { uri: { scheme: 'untitled' }, getText: () => assert.fail('Read virtual editor') } } },
-    Uri: { file: f => f }, ViewColumn: { Four: 4 }
+    Uri: { file: f => f, joinPath: (_, f) => f }, ViewColumn: { Four: 4 }
   };
   const deps = {
     vscode, '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
@@ -141,7 +141,10 @@ function host(t) {
   const local = createRequire(filename);
   host.api = {};
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports: host.api, require: id => deps[id] ?? local(id) });
-  host.api.registerExampleGeneration({ subscriptions: [] });
+  const store = new Map();
+  host.api.registerExampleGeneration({ subscriptions: [], asAbsolutePath: f => f, workspaceState: {
+    get: key => store.get(key), update: (key, value) => store.set(key, value)
+  }});
   return host;
 }
 
@@ -159,12 +162,15 @@ test('trust, enabled mappings and a working CLI control context and execution in
   await run();
   assert.deepEqual(h.calls, []);
   h.examples.enabled = true;
+  assert.deepEqual(h.notices, []);
   h.installed = false;
   h.refresh();
   await run();
   await tick();
   assert.deepEqual(h.calls, ['resolve']);
-  assert.deepEqual(h.notices, []);
+  await run();
+  assert.equal(h.notices.length, 1);
+  assert.match(h.notices[0], /security findings/);
   assert.equal(h.states.at(-1)[1], false);
   h.installed = true;
   h.refresh();

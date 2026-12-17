@@ -9,6 +9,10 @@ exports.run = async () => {
     console.log('Extension host Node', process.versions.node);
     assert.equal(vscode.extensions.getExtension('FHIR-Shorthand.vscode-fsh'), undefined);
     assert.ok(!ext.packageJSON.extensionDependencies && !ext.packageJSON.extensionPack);
+    assert.ok(ext.packageJSON.contributes.commands.some(c => c.command === 'vscode-fhir-liquid-converter.createConverterWorkspace'));
+    const readme = fs.readFileSync(ext.asAbsolutePath('readme.md'), 'utf8');
+    for (const text of ['## Getting Started', '## Optional Companion Tools', 'FHIR-Shorthand.vscode-fsh',
+        'FLC MCP', 'Agent Skills', 'GoFSH security note', 'fhir-package-loader']) assert.ok(readme.includes(text), text);
     await ext.activate();
     assert.equal(ext.isActive, true);
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;

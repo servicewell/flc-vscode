@@ -69,7 +69,7 @@ function getClientOptions(templateFileExt: string): LanguageClientOptions {
 function getServerOptions(context: vscode.ExtensionContext) {
 	// The server is implemented in node
 	const serverModule = context.asAbsolutePath(
-		path.join('server', 'out', 'server.js')
+		path.join('server', 'out', 'server.bundle.js')
 	);
 	// The debug options for the server
 	// --inspect=6009: runs the server in Node's Inspector mode so VS Code can attach to the server for debugging

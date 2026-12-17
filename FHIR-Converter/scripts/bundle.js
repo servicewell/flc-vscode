@@ -17,13 +17,13 @@ async function build() {
 		entryPoints: ['client/src/extension.ts'],
 		// The package's UMD entry hides require() calls from esbuild. Bundle its ESM entry.
 		alias: { 'jsonc-parser': './client/node_modules/jsonc-parser/lib/esm/main.js' },
-		outfile: 'client/out/extension.js',
+		outfile: 'client/out/extension.bundle.js',
 	});
 
 	const server = await esbuild.build({
 		...shared,
 		entryPoints: ['server/src/server.ts'],
-		outfile: 'server/out/server.js',
+		outfile: 'server/out/server.bundle.js',
 	});
 
 	require('./verify-license-notices')(client.metafile, server.metafile);

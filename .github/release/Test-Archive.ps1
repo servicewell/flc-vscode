@@ -61,6 +61,7 @@ try {
         $identity.Version -cne '1.5.0' -or $identity.TargetPlatform -or
         $metadata.Properties.Property.Id -ccontains 'Microsoft.VisualStudio.Code.PreRelease' -or
         $package.name -cne $identity.Id -or $package.publisher -cne $identity.Publisher -or
+        $package.main -cne './client/out/extension.bundle.js' -or
         $package.version -cne $identity.Version -or $package.license -cne 'Apache-2.0') {
         throw 'Unexpected Marketplace identity or license'
     }

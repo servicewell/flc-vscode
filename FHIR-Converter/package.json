@@ -45,7 +45,7 @@
 		"workspaceContains:**/*.liquid",
 		"workspaceContains:flc-config.yaml"
 	],
-	"main": "./client/out/extension.js",
+	"main": "./client/out/extension.bundle.js",
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": "limited",
@@ -252,10 +252,10 @@
 	"scripts": {
 		"vscode:prepublish": "node scripts/skills.js && node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
 		"compile": "tsc -b --noEmit",
-		"compile:emit": "tsc -b",
+		"compile:emit": "tsc -b --force",
 		"watch": "tsc -b -w --noEmit",
 		"postinstall": "cd client && npm ci --ignore-scripts && cd ../server && npm ci --ignore-scripts && cd ..",
-		"test": "npm run compile:emit && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
+		"test": "npm run compile-bundle && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
 		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs test/workspace.test.cjs",

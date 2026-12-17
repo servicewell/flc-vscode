@@ -6,12 +6,12 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 // Give one compiled module a scoped host, without changing global Node or VS Code state.
-function load(file, dependencies, logger = console, code) {
+function load(file, dependencies) {
   const filename = path.resolve(__dirname, '..', file);
   const local = createRequire(filename);
   const exports = {};
-  vm.runInNewContext(code ?? fs.readFileSync(filename, 'utf8'), {
-    exports, __dirname: path.dirname(filename), console: logger,
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    exports, __dirname: path.dirname(filename), console,
     require: name => dependencies[name] ?? local(name),
   }, { filename });
   return exports;
@@ -74,7 +74,14 @@ for (const ext of ['js', 'sh']) {
   });
 }
 
-test('the launch task emits both suite runners before bundling', () => {
+test('test launches use the two shipping bundles alongside separate TypeScript modules', () => {
+  const pkg = require('../package.json');
+  assert.equal(pkg.main, './client/out/extension.bundle.js');
+  assert.match(pkg.scripts.test, /^npm run compile-bundle &&/);
+  for (const [project, name] of [['client', 'extension'], ['server', 'server']]) {
+    const base = path.resolve(__dirname, '..', project, 'out', name);
+    assert.notDeepEqual(fs.readFileSync(base + '.js'), fs.readFileSync(base + '.bundle.js'));
+  }
   for (const project of ['client', 'server']) {
     assert.ok(fs.existsSync(path.resolve(__dirname, '..', project, 'out/test/suite/index.js')));
   }
@@ -181,7 +188,8 @@ function cliFixture(t, execute) {
       checkConversionSuccess: msg => msg.Status === 'OK',
       checkConversionHasValidationError: msg => msg.Status === 'OutputValidationError'
     },
-    child_process: { execFileSync: (_, args) => {
+    child_process: { execFileSync: (_, args, options) => {
+      assert.equal(options.stdio, 'pipe', 'never mirror resource diagnostics to host stderr');
       const file = args[args.indexOf('-f') + 1];
       if (fs.existsSync(file)) fs.unlinkSync(file);
       const envelope = execute(args[args.indexOf('-s') + 1], file);
@@ -279,7 +287,11 @@ test('the language client sends the same default and relative roots as conversio
   const { createLanguageClient } = load('client/out/core/language-client/language-client.js', {
     vscode: { workspace },
     'vscode-languageclient': { TransportKind: {}, LanguageClient: class {
-      constructor(id, title, server, options) { this.options = options; }
+      constructor(id, title, server, options) {
+        assert.equal(server.run.module, path.join('server', 'out', 'server.bundle.js'));
+        assert.equal(server.debug.module, server.run.module);
+        this.options = options;
+      }
     }}
   });
   const { options } = createLanguageClient({ asAbsolutePath: p => p });
@@ -291,14 +303,8 @@ test('the language client sends the same default and relative roots as conversio
   assert.equal((await settings())[0].templateFolder, __dirname);
 });
 
-// The bundle replaces client/out/extension.js. Transpile only the entry point
-// to inject the failing workspace and language server without global hooks.
+// Load the TypeScript module with a scoped host, leaving the shipping bundle untouched.
 function extensionFixture(eager = false, root) {
-  const ts = require('typescript');
-  const source = fs.readFileSync(path.join(__dirname, '../client/src/extension.ts'), 'utf8');
-  const code = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020
-  }}).outputText;
   const commands = {};
   const calls = [];
   const globals = {};
@@ -352,7 +358,7 @@ function extensionFixture(eager = false, root) {
     './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {}, convertFhirToFshCommand: uri => calls.push(uri) },
     ...Object.fromEntries([
       'convert-batch', 'select-data', 'select-template'].map(name => ['./view/user-commands/' + name, {}]))
-  }, console, code);
+  });
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
 }
 

@@ -110,6 +110,8 @@ export class FhirConverterEngine implements IConverterEngine {
 			try {
 				cp.execFileSync(engineConstants.DefaultEngineExecutable, [...paramList, '-f', response], {
 					cwd: this._engineFolder,
+					// Capture CLI diagnostics without mirroring resource values to the host log.
+					stdio: 'pipe',
 				});
 			} catch (err) {
 				const message = err.stderr?.toString() || err.message;

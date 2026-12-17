@@ -24,9 +24,9 @@ suite('Extension Test Suite', () => {
 
 	test('should be activated normally', async () => {
 		const extension = vscode.extensions.getExtension('servicewell.vscode-fhir-liquid-converter');
-		if (extension) {
-			await extension.activate();
-			assert.strictEqual(true, extension.isActive);
-		}
+		assert.ok(extension, 'The development host must load the root extension manifest');
+		assert.strictEqual(extension.packageJSON.main, './client/out/extension.bundle.js');
+		await extension.activate();
+		assert.strictEqual(extension.isActive, true);
 	});
 });

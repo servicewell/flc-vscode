@@ -31,6 +31,9 @@ engine-tmp/**
 
 # Exclude stale assets from older builds as well as installed dependencies.
 dist/**
+# TypeScript emits testable modules separately from the shipping bundles.
+client/out/extension.js
+server/out/server.js
 **/*.wasm
 client/node_modules/**
 server/node_modules/**

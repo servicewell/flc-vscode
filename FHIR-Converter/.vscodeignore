@@ -30,6 +30,7 @@ scripts/**
 engine-tmp/**
 
 # Exclude stale assets from older builds as well as installed dependencies.
+dist/**
 **/*.wasm
 client/node_modules/**
 server/node_modules/**

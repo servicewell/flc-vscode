@@ -53,7 +53,7 @@ try {
                 if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash $file.FullName).Hash) { throw $name }
             } finally { $stream.Dispose() }
         }
-        if ($zip.Entries.FullName -match '^extension/(test-data/|client/scripts/install-engine\.|.*node_modules/|.*\.(tgz|tsbuildinfo)$)') { throw 'Unexpected installer or fixture' }
+        if ($zip.Entries.FullName -match '^extension/(dist/|test-data/|client/scripts/install-engine\.|.*node_modules/|.*\.(tgz|tsbuildinfo)$)') { throw 'Unexpected installer or fixture' }
     } finally { $zip.Dispose() }
     Get-FileHash -LiteralPath $Output
 } finally { Pop-Location }

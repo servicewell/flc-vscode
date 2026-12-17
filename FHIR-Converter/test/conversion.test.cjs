@@ -98,6 +98,13 @@ for (const diff of [false, true]) {
       '../common/editor/show-differential-view': { showDifferentialView: (a, b) => tabs.push({ input: new TabInputTextDiff(a, b) }) },
       '../common/editor/show-result-editor': { showResultEditor: uri => tabs.push({ input: new TabInputText(uri) }) }
     });
+    const request = { dataFile: 'selected.json', startConverter: async () => {
+      assert.equal(started.length, 1, 'reserve before startup');
+      throw new Error('startup interrupted');
+    }};
+    await assert.rejects(convertCommand(true, true, request), /startup interrupted/);
+    assert.deepEqual(finished, started);
+    finished.length = started.length = 0;
     await convertCommand(true, true);
     assert.equal(tabs.length, 3);
     const output = tabs[2];
@@ -243,6 +250,28 @@ test('direct mapped JSON generation stays available when converter startup fails
   assert.equal(f.attempts, 1);
 });
 
+test('the language client sends the same default and relative roots as conversion', async () => {
+  const section = 'vscode-fhir-liquid-converter';
+  let configured = '';
+  const workspace = {
+    workspaceFolders: [{ uri: { fsPath: __dirname } }],
+    getConfiguration: () => ({ get: () => configured })
+  };
+  const { createLanguageClient } = load('client/out/core/language-client/language-client.js', {
+    vscode: { workspace },
+    'vscode-languageclient': { TransportKind: {}, LanguageClient: class {
+      constructor(id, title, server, options) { this.options = options; }
+    }}
+  });
+  const { options } = createLanguageClient({ asAbsolutePath: p => p });
+  const settings = () => options.middleware.workspace.configuration({ items: [{ section }] }, null, () => [{}]);
+  assert.equal((await settings())[0].templateFolder, path.join(__dirname, 'input/flc/templates'));
+  configured = 'custom/templates';
+  assert.equal((await settings())[0].templateFolder, path.join(__dirname, configured));
+  configured = __dirname;
+  assert.equal((await settings())[0].templateFolder, __dirname);
+});
+
 // The bundle replaces client/out/extension.js. Transpile only the entry point
 // to inject the failing workspace and language server without global hooks.
 function extensionFixture(eager = false, root) {
@@ -255,7 +284,7 @@ function extensionFixture(eager = false, root) {
   const calls = [];
   const globals = {};
   const active = new Set();
-  const context = { subscriptions: [], globalStorageUri: { fsPath: __dirname } };
+  const context = { subscriptions: [], workspaceState: { get: () => 'selected.json' }, globalStorageUri: { fsPath: __dirname } };
   const state = { attempts: 0, stops: 0, fail: '', commands, active, globals, calls };
   const resource = name => {
     const entry = { name, dispose: () => active.delete(entry) };
@@ -294,7 +323,11 @@ function extensionFixture(eager = false, root) {
     './view/ai-assistance': { registerAiAssistance() {} },
     './view/common/commands/register-command': { registerCommand: (_, id, run) => { commands[id.split('.').pop()] = run; } },
     './view/common/status-bar/set-status-bar': { setStatusBar: () => resource('status') },
-    './view/user-commands/convert': { convertCommand: (...args) => calls.push(args) },
+    './view/user-commands/convert': { convertCommand: async (syntax, profile, request) => {
+      assert.equal(request.dataFile, 'selected.json');
+      await request.startConverter();
+      calls.push([syntax, profile]);
+    } },
     './view/user-commands/create-converter-workspace': { createConverterWorkspaceCommand: () => calls.push('create') },
     './view/user-commands/update-template-folder': { updateTemplateFolderCommand: () => calls.push('update') },
     './view/user-commands/convert-fhirtofsh': { registerExampleGeneration() {}, convertFhirToFshCommand: uri => calls.push(uri) },
@@ -397,7 +430,9 @@ test('legacy and current conversion commands keep their validation flags', async
   for (const command of ['convertWithoutValidation', 'convertWithoutSyntaxValidation', 'convert', 'convertWithProfileValidation']) {
     const id = 'vscode-fhir-liquid-converter.' + command;
     assert.ok(pkg.activationEvents.includes('onCommand:' + id), id);
-    assert.ok(pkg.contributes.commands.some(c => c.command === id), id);
+    const entry = pkg.contributes.commands.find(c => c.command === id);
+    assert.ok(entry, id);
+    if (command !== 'convertWithoutValidation') assert.equal(entry.category, 'FLC: Convert');
     await f.commands[command]();
   }
   assert.deepEqual(f.calls, [[false, false], [false, false], [true, false], [true, true]]);

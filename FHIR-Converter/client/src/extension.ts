@@ -31,6 +31,7 @@ import { Reporter } from './telemetry/telemetry';
 import { registerAiAssistance } from './view/ai-assistance';
 import { registerCommand } from './view/common/commands/register-command';
 import { setStatusBar } from './view/common/status-bar/set-status-bar';
+import { DataKey } from './core/common/constants/workspace-state';
 import { convertCommand } from './view/user-commands/convert';
 import { convertFhirToFshCommand, registerExampleGeneration } from './view/user-commands/convert-fhirtofsh';
 import { createConverterWorkspaceCommand } from './view/user-commands/create-converter-workspace';
@@ -54,16 +55,24 @@ export async function activate(context: vscode.ExtensionContext) {
 	});
 	// Background startup must leave the registered commands available for retry.
 	const startInBackground = () => startConverter().catch(error => logChannel.appendLine(String(error)));
-	const convertWithoutValidation = () => convertCommand(false, false);
+	// Capture the selected input now. Startup may yield while a different file is selected.
+	const convert = (syntax: boolean, profile: boolean) => () => convertCommand(syntax, profile, {
+		dataFile: context.workspaceState.get<string>(DataKey), startConverter,
+	});
+	const convertWithoutValidation = convert(false, false);
+	for (const [command, run] of Object.entries({
+		convert: convert(true, false),
+		convertWithProfileValidation: convert(true, true),
+		convertWithoutSyntaxValidation: convertWithoutValidation,
+		convertWithoutValidation,
+	})) {
+		registerCommand(context, `vscode-fhir-liquid-converter.${command}`, run);
+	}
 	// Workspace creation must still be available when the current project cannot start.
 	registerCommand(context, 'vscode-fhir-liquid-converter.createConverterWorkspace', createConverterWorkspaceCommand);
 	registerCommand(context, 'vscode-fhir-liquid-converter.convertFhirToFsh', convertFhirToFshCommand);
 	const converterCommands = {
 		updateTemplateFolder: updateTemplateFolderCommand,
-		convert: () => convertCommand(true, false),
-		convertWithProfileValidation: () => convertCommand(true, true),
-		convertWithoutSyntaxValidation: convertWithoutValidation,
-		convertWithoutValidation,
 		batchConvert: batchConvertCommand,
 		selectData: selectDataCommand,
 		selectTemplate: selectTemplateCommand,
@@ -153,7 +162,7 @@ function updateTemplateFolderToWorkspaceFolder() {
 	const key = configurationConstants.TemplateFolderKey;
 	const configured: string = globals.settingManager.getWorkspaceConfiguration(key);
 	const folder = configured || 'input/flc/templates';
-	const templateFolder = path.isAbsolute(folder) ? folder : workspacePath && path.resolve(workspacePath, folder);
+	const templateFolder = configurationConstants.resolveTemplateFolder(workspacePath, configured);
 	if (!templateFolder || !fs.statSync(templateFolder, { throwIfNoEntry: false })?.isDirectory()) {
 		const message = `FHIR Liquid Converter: Could not find template folder at ${templateFolder || folder}.`;
 		logChannel.appendLine(message);

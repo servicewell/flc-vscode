@@ -17,6 +17,13 @@
  * limitations under the License.
  */
 
+import * as path from 'path';
+
+export function resolveTemplateFolder(workspace: string | undefined, configured: string | undefined) {
+	const folder = configured || 'input/flc/templates';
+	return path.isAbsolute(folder) ? path.normalize(folder) : workspace && path.resolve(workspace, folder);
+}
+
 export const ConfigurationSection = 'vscode-fhir-liquid-converter';
 export const ConverterTyperKey = 'converterType';
 export const enableDiffViewKey = 'enableDiffView';

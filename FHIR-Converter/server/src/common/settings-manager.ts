@@ -22,10 +22,6 @@ interface FhirConverterSettings {
 }
 
 export class SettingsManager {
-	// Create a simple text document manager. The text document manager
-	// supports full document sync only
-	private documents: TextDocuments<TextDocument> = new TextDocuments(TextDocument);
-
 	// Cache the settings of all open documents
 	private documentSettings: Map<string, Thenable<FhirConverterSettings>> = new Map();
 
@@ -37,7 +33,8 @@ export class SettingsManager {
 		
 	private hasConfigurationCapability: boolean = false;
 
-	constructor (private connection: Connection, capabilities: ClientCapabilities, callback: (doc: TextDocument) => void) {
+	constructor (private connection: Connection, capabilities: ClientCapabilities, callback: (doc: TextDocument) => void,
+		private documents: TextDocuments<TextDocument>) {
 		// Does the client support the `workspace/configuration` request?
 		// If not, we will fall back using global settings
 		this.hasConfigurationCapability = !!(

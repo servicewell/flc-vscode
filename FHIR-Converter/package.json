@@ -88,14 +88,17 @@
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convert",
+				"category": "FLC: Convert",
 				"title": "Default"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertWithProfileValidation",
+				"category": "FLC: Convert",
 				"title": "With profile validation"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+				"category": "FLC: Convert",
 				"title": "Without syntax validation"
 			},
 			{

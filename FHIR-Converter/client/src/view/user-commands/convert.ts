@@ -58,7 +58,8 @@ async function closePreviousOutput() {
 	}
 }
 
-export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean) {
+export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean,
+	request?: { dataFile: string | undefined; startConverter: () => Promise<void> }) {
 	// Add conversion bar
 	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
 	conversionBar.text = '$(sync~spin) Converting...';
@@ -66,8 +67,9 @@ export async function convertCommand(syntaxValidation: boolean, profileValidatio
 
 	let generation: ReturnType<typeof beginFhirTransformation>;
 	try {
-		const dataFile = globals.settingManager.getWorkspaceState(stateConstants.DataKey);
+		const dataFile = request ? request.dataFile : globals.settingManager.getWorkspaceState(stateConstants.DataKey);
 		generation = beginFhirTransformation(dataFile);
+		if (request) await request.startConverter();
 
 		// Check whether there is any template not saved and ask if users want to save it
 		const unsavedTemplates: vscode.TextDocument[] = interaction.getUnsavedFiles(engineConstants.TemplateFileExt);

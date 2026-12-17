@@ -27,6 +27,7 @@ export function getSnippetTemplateName(dirname: string, basename: string): strin
 }
 
 export function getAllTemplatePaths(directory: string): string[] {
+	if (!directory) return [];
 	return glob.sync(`**/*${constants.EngineTemplateFileExt}`, { cwd: directory, nodir: true })
 		.map(uri => uri.replace(/\\/g, '/'));
 }

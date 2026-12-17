@@ -21,3 +21,4 @@ out
 !/FHIR-Converter/client/package-lock.json
 !/FHIR-Converter/server/package-lock.json
 **/tsconfig.tsbuildinfo
+!/.github/release/package-lock.json

@@ -1,0 +1,151 @@
+name: Verify or publish FLC for VS Code 1.5.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Verify only or request publication of one product
+        type: choice
+        required: true
+        default: verify
+        options: [verify, vscode]
+
+permissions: {}
+
+concurrency:
+  group: flc-${{ inputs.target == 'verify' && github.run_id || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      environment_id: ${{ steps.gate.outputs.environment_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test release restrictions offline
+        run: node --test .github/release/gate.test.mjs
+      - name: Require existing protections and release authorization before staging
+        if: inputs.target != 'verify'
+        id: gate
+        env:
+          TARGET: ${{ inputs.target }}
+          FLC_RELEASE: ${{ vars.FLC_RELEASE }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/release/gate.mjs stage
+      - name: Isolate NuGet restore from the runner cache
+        run: echo "NUGET_PACKAGES=$RUNNER_TEMP/flc-packages" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.405
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: servicewell/flc-engine
+          ref: 10fd4afd9c0260ee157d25d7bb8e3bddb33310f8
+          path: approved-engine
+          persist-credentials: false
+      - name: Check publisher lock and OIDC support in isolation
+        working-directory: .github/release
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev
+          test "$(node node_modules/@vscode/vsce/vsce --version)" = 4.1.1
+          node node_modules/@vscode/vsce/vsce publish --help | grep -F -- --oidc
+      - name: Restore locked extension dependencies and audit shipped code
+        working-directory: FHIR-Converter
+        run: |
+          for dir in . client server; do
+            npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund
+          done
+          npm run audit:runtime
+      - name: Build once and verify the VSIX, embedded CLI, Skills and licenses
+        shell: pwsh
+        run: |
+          $path = "$env:RUNNER_TEMP/vscode-fhir-liquid-converter-1.5.0.vsix"
+          ./FHIR-Converter/scripts/Test-Vsix.ps1 -EngineRoot approved-engine -Output $path
+          ./.github/release/Test-Archive.ps1 -Archive $path -EngineRoot approved-engine
+      - name: Record verified SHA-256 checksums
+        id: hash
+        shell: bash
+        env:
+          FILE: ${{ steps.gate.outputs.file }}
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '\nRevision %s\n\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum vscode-fhir-liquid-converter-1.5.0.vsix | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$FILE" ]]; then
+            sha=$(sha256sum "$FILE" | cut -d ' ' -f1)
+            echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+            printf '\nRequired review comment after independent verification\n\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "    approve $FILE $sha" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Stage only the requested file for independent review
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.file != ''
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ github.run_id }}
+          path: ${{ runner.temp }}/${{ steps.gate.outputs.file }}
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: verify
+    if: >-
+      (inputs.target == 'vscode') &&
+      github.repository == 'servicewell/flc-vscode' &&
+      github.ref == 'refs/heads/public/main' && github.ref_protected &&
+      github.run_attempt == '1' && needs.verify.outputs.artifact != '' &&
+      needs.verify.outputs.sha256 != '' && needs.verify.outputs.environment_id != ''
+    environment: marketplace-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Fetch only the reviewed release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/release
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: verified
+      - name: Recheck protections, independent approval and exact bytes
+        id: approved
+        env:
+          TARGET: ${{ inputs.target }}
+          FLC_RELEASE: ${{ vars.FLC_RELEASE }}
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+          ENVIRONMENT_ID: ${{ needs.verify.outputs.environment_id }}
+        run: node .github/release/gate.mjs publish
+      - name: Publish the approved VSIX with locked @vscode/vsce 4.1.1 and OIDC
+        working-directory: .github/release
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$(node node_modules/@vscode/vsce/vsce --version)" = 4.1.1
+          node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "$GITHUB_WORKSPACE/verified/vscode-fhir-liquid-converter-1.5.0.vsix"

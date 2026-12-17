@@ -21,6 +21,7 @@
 import * as fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
+import { platform } from 'node:process';
 import * as vscode from 'vscode';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
 import { examplePath, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
@@ -28,6 +29,8 @@ import { DataFshLink, SettingManager } from '../../core/settings/settings-manage
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
+type Generation = { saving?: Promise<void> };
+const generations = new Map<string, Generation>();
 let available: Promise<GoFsh | undefined>;
 let workspaceState: vscode.Memento;
 let guide: vscode.Uri;
@@ -122,6 +125,8 @@ function dirty(file: string) {
 }
 
 async function generate(file: string, input: string, automatic: boolean) {
+	const generation: Generation = {};
+	let key: string;
 	try {
 		const config = configuration();
 		const link: DataFshLink = config?.links.find(item =>
@@ -146,15 +151,27 @@ async function generate(file: string, input: string, automatic: boolean) {
 			vscode.window.showWarningMessage('Save your FHIR result and FSH example before generating the IG example.');
 			return;
 		}
+		if (detection !== available) return;
+		// Supersede conversions for this output, but wait for any file replacement already in progress.
+		key = platform === 'win32' || platform === 'darwin' ? output.toLowerCase() : output;
+		generation.saving = generations.get(key)?.saving;
+		generations.set(key, generation);
+		if (generation.saving) await generation.saving.catch(() => undefined);
 		const json = await fs.readFile(file, 'utf8');
-		if (!vscode.workspace.isTrusted || detection !== available) return;
+		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
-		if (!vscode.workspace.isTrusted || dirty(output) || detection !== available) return;
-		await saveExample(config.root, output, fsh);
-		if (!automatic) await vscode.window.showTextDocument(vscode.Uri.file(output), { viewColumn: vscode.ViewColumn.Four });
+		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || dirty(output) || detection !== available) return;
+		generation.saving = saveExample(config.root, output, fsh);
+		await generation.saving;
+		if (!automatic && generations.get(key) === generation) {
+			await vscode.window.showTextDocument(vscode.Uri.file(output), { viewColumn: vscode.ViewColumn.Four });
+		}
 	} catch {
+		if (key && generations.get(key) !== generation) return;
 		// CLI errors may contain resource content. Do not copy them to telemetry or the output channel.
 		vscode.window.showWarningMessage('FLC could not generate the IG example. Check the mapped paths, FHIR JSON and external GoFSH installation.');
 		refresh();
+	} finally {
+		if (generations.get(key) === generation) generations.delete(key);
 	}
 }

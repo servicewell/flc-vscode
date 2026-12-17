@@ -137,6 +137,7 @@ function host(t) {
       saveExample: async (_, file) => calls.push(file)
     }
   };
+  host.gofsh = deps['../../core/gofsh'];
   const filename = path.resolve(__dirname, '../client/out/view/user-commands/convert-fhirtofsh.js');
   const local = createRequire(filename);
   host.api = {};
@@ -202,4 +203,35 @@ test('explicit mapped action uses selected saved result, skips unrelated or dirt
   await h.api.onFhirResult(h.input, h.result.fsPath);
   assert.doesNotMatch(h.notices.join('\n'), /confidential|synthetic/);
   assert.equal(h.calls.filter(item => item.endsWith('.fsh')).length, 1);
+});
+
+test('a late GoFSH conversion cannot overwrite a newer generation for the same output', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  h.gofsh.generateExample = async (_, json) => {
+    if (json === resource) {
+      started.resolve();
+      await release.promise;
+      return 'Instance: Older';
+    }
+    return 'Instance: Newer';
+  };
+  h.gofsh.saveExample = saveExample;
+
+  const older = h.api.onFhirResult(h.input, h.result.fsPath);
+  await started.promise;
+  fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"newer"}');
+  const output = path.join(h.root, 'input/fsh/Example.fsh');
+  try {
+    await h.api.convertFhirToFshCommand(h.result);
+    assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
+  } finally {
+    release.resolve();
+    await older;
+  }
+  assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
+  assert.deepEqual(h.notices, []);
 });

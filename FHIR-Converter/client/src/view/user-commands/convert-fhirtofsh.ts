@@ -160,7 +160,11 @@ async function generate(file: string, input: string, automatic: boolean) {
 		const json = await fs.readFile(file, 'utf8');
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link);
-		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || dirty(output) || detection !== available) return;
+		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
+		// The source can be edited and saved again while GoFSH runs.
+		if (await fs.readFile(file, 'utf8') !== json) return;
+		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available ||
+			dirty(file) || dirty(output)) return;
 		generation.saving = saveExample(config.root, output, fsh);
 		await generation.saving;
 		if (!automatic && generations.get(key) === generation) {

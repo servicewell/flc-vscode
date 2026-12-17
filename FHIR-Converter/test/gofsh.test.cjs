@@ -235,3 +235,30 @@ test('a late GoFSH conversion cannot overwrite a newer generation for the same o
   assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
   assert.deepEqual(h.notices, []);
 });
+
+for (const edit of ['unsaved', 'saved']) {
+  test(`automatic GoFSH preserves the mapped example after a source edit (${edit}) during conversion`, async t => {
+    const h = host(t);
+    h.workspace.isTrusted = true;
+    h.refresh();
+    const output = path.join(h.root, 'input/fsh/Example.fsh');
+    await saveExample(h.root, output, 'Instance: Existing');
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    h.gofsh.generateExample = async () => {
+      started.resolve();
+      return finish.promise;
+    };
+    h.gofsh.saveExample = saveExample;
+
+    const pending = h.api.onFhirResult(h.input, h.result.fsPath);
+    await started.promise;
+    if (edit === 'unsaved') h.workspace.textDocuments.push({ uri: h.result, isDirty: true });
+    else fs.writeFileSync(h.result.fsPath, '{"resourceType":"Patient","id":"edited"}');
+    finish.resolve('Instance: Stale');
+    await pending;
+
+    assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Existing');
+    assert.deepEqual(h.notices, []);
+  });
+}

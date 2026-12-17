@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import { promises as fs, Stats } from 'fs';
+import { promises as fs, Stats, lstatSync, statSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs';
+import { outputDirectory } from './project-directory';
 import * as path from 'path';
 
 export const assistants = [
@@ -67,20 +68,12 @@ async function stat(file: string): Promise<Stats | undefined> {
 class PathConflict extends Error {}
 
 // Inspect project-relative paths without traversing links or treating a file as a directory.
-async function projectPath(root: string, relative: string, createParents = false): Promise<Stats | undefined> {
+async function projectPath(root: string, relative: string): Promise<Stats | undefined> {
 	const parts = relative.split('/');
 	let current = root;
 	for (const [index, part] of parts.entries()) {
 		current = path.join(current, part);
-		let info = await stat(current);
-		if (!info && createParents && index < parts.length - 1) {
-			await fs.mkdir(current).catch(error => {
-				if (error.code !== 'EEXIST') {
-					throw error;
-				}
-			});
-			info = await stat(current);
-		}
+		const info = await stat(current);
 		if (!info) {
 			return undefined;
 		}
@@ -306,10 +299,33 @@ export class RecoveryError extends Error {
 	}
 }
 
-export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
+// Match missing destinations lexically and existing aliases by file or ancestor identity.
+export function touchesDestination(target: string, file: string) {
+	const relative = path.relative(target, file);
+	if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) return true;
+	const destination = statSync(target, { bigint: true, throwIfNoEntry: false });
+	if (!destination) return false;
+	for (let current = file; current !== path.dirname(current); current = path.dirname(current)) {
+		const item = statSync(current, { bigint: true, throwIfNoEntry: false });
+		if (item && destination.dev === item.dev && destination.ino === item.ino) return true;
+		if (!destination.isDirectory()) break;
+	}
+	return false;
+}
+
+export async function applyPlan(root: string, plan: Plan, checkEditors = () => {}): Promise<string[]> {
 	const backups: string[] = [];
 	try {
-		await applyChanges(root, plan, backups);
+		for (const change of plan.changes) {
+			checkEditors();
+			const target = path.resolve(root, change.target);
+			const parent = outputDirectory(root, path.dirname(target));
+			try {
+				await applyChange(root, change, backups, parent, checkEditors);
+			} finally {
+				parent.close();
+			}
+		}
 	} catch (error) {
 		if (backups.length) {
 			throw new RecoveryError(error.message, backups);
@@ -321,20 +337,20 @@ export async function applyPlan(root: string, plan: Plan): Promise<string[]> {
 
 // A POSIX directory rename can replace a concurrently created empty directory.
 // Claim every name exclusively and expose the entry point only after its references.
-async function publishSkillTree(source: string, destination: string) {
+async function publishSkillTree(source: string, destination: string, check: (file: string) => string) {
 	const info = await fs.lstat(source);
 	if (!info.isDirectory()) {
 		throw new PathConflict('Invalid Skill directory');
 	}
 	const entries = await fs.readdir(source, { withFileTypes: true });
-	await fs.mkdir(destination, { mode: info.mode });
+	await fs.mkdir(check(destination), { mode: info.mode });
 	for (const entry of entries.sort((a, b) => Number(a.name === 'SKILL.md') - Number(b.name === 'SKILL.md'))) {
 		const from = path.join(source, entry.name);
 		const to = path.join(destination, entry.name);
 		if (entry.isDirectory()) {
-			await publishSkillTree(from, to);
+			await publishSkillTree(check(from), check(to), check);
 		} else if (entry.isFile()) {
-			await fs.link(from, to);
+			await fs.link(check(from), check(to));
 		} else {
 			throw new PathConflict(`Linked or invalid file: ${entry.name}`);
 		}
@@ -342,101 +358,133 @@ async function publishSkillTree(source: string, destination: string) {
 }
 
 // Track every retained original, including partial updates.
-async function applyChanges(root: string, plan: Plan, backups: string[]) {
-	for (const change of plan.changes) {
-		const target = path.join(root, change.target);
-		const info = await projectPath(root, change.target, true);
-		const stage = await fs.mkdtemp(path.join(path.dirname(target), '.flc-stage-'));
-		const next = path.join(stage, 'next');
-		const backup = path.join(stage, 'previous');
-		let hasBackup = false;
-		let published = false;
-		try {
-			if (change.kind === 'skill') {
-				await fs.mkdir(next);
-				for (const [file, bytes] of change.after) {
-					const output = path.join(next, file);
-					await fs.mkdir(path.dirname(output), { recursive: true });
-					await fs.writeFile(output, bytes, { flag: 'wx' });
+async function applyChange(root: string, change: Change, backups: string[],
+	parent: ReturnType<typeof outputDirectory>, checkEditors: () => void) {
+	const target = path.join(parent.directory, path.basename(change.target));
+	const info = await projectPath(root, change.target);
+	parent.check();
+	const stage = mkdtempSync(path.join(parent.directory, '.flc-stage-'));
+	const stageInfo = lstatSync(stage, { bigint: true });
+	const previous = path.join(path.dirname(change.target), path.basename(stage), 'previous');
+	// Check the selected parent and staging area again after each async operation.
+	// Recovery uses the same checks as publication, including nested Skill directories.
+	function check(file: string) {
+		parent.check();
+		const now = lstatSync(stage, { bigint: true });
+		if (!now.isDirectory() || now.dev !== stageInfo.dev || now.ino !== stageInfo.ino) {
+			throw new PathConflict('Staging directory changed');
+		}
+		const relative = path.relative(parent.directory, file);
+		if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
+			throw new PathConflict('Invalid project path');
+		}
+		let current = parent.directory;
+		for (const part of relative.split(path.sep).slice(0, -1)) {
+			current = path.join(current, part);
+			if (!lstatSync(current).isDirectory()) throw new PathConflict('Linked or invalid directory');
+		}
+		return file;
+	}
+	const next = path.join(stage, 'next');
+	const backup = path.join(stage, 'previous');
+	let hasBackup = false;
+	let published = false;
+	try {
+		if (change.kind === 'skill') {
+			mkdirSync(check(next));
+			for (const [file, bytes] of change.after) {
+				const output = path.join(next, file);
+				const relative = path.relative(next, output);
+				if (relative.startsWith('..') || path.isAbsolute(relative)) throw new PathConflict('Invalid Skill path');
+				let folder = next;
+				for (const part of relative.split(path.sep).slice(0, -1)) {
+					folder = path.join(folder, part);
+					if (!lstatSync(check(folder), { throwIfNoEntry: false })) mkdirSync(folder);
 				}
-				// Check hard-link support before displacing any project files.
-				const probe = path.join(stage, 'probe');
-				await fs.link(path.join(next, 'SKILL.md'), probe);
-				await fs.unlink(probe);
-				if (change.before && info?.isDirectory()) {
-					await fs.rename(target, backup);
-					hasBackup = true;
-					if (!sameTree(change.before, await readTree(backup))) {
-						throw new PathConflict(`Changed since preview: ${change.target}`);
-					}
-				} else if (info || change.before || await projectPath(root, change.target)) {
-					throw new PathConflict(`Changed since preview: ${change.target}`);
-				}
-				await publishSkillTree(next, target);
-			} else if (!change.before) {
-				// Publish complete bytes in one no-overwrite operation, even for new files.
-				await fs.writeFile(next, change.after, { flag: 'wx' });
-				await fs.link(next, target);
-			} else {
-				await fs.writeFile(next, change.after, { flag: 'wx', mode: info?.mode });
-				if (!info?.isFile()) {
-					throw new PathConflict(`Changed since preview: ${change.target}`);
-				}
-				// Fail before moving the original on filesystems without hard-link support.
-				await fs.link(next, path.join(stage, 'probe'));
-				// Compare the actual displaced file. A check at the original path races with rename.
-				await fs.rename(target, backup);
+				writeFileSync(check(output), bytes, { flag: 'wx' });
+			}
+			// Check hard-link support before displacing any project files.
+			const probe = path.join(stage, 'probe');
+			await fs.link(check(path.join(next, 'SKILL.md')), check(probe));
+			await fs.unlink(check(probe));
+			if (change.before && info?.isDirectory()) {
+				checkEditors();
+				await fs.rename(check(target), check(backup));
 				hasBackup = true;
-				if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
+				if (!sameTree(change.before, await readTree(backup))) {
 					throw new PathConflict(`Changed since preview: ${change.target}`);
 				}
-				// A hard link publishes the complete staged file only if the name is still free.
-				await fs.link(next, target);
+			} else if (info || change.before || await projectPath(root, change.target)) {
+				throw new PathConflict(`Changed since preview: ${change.target}`);
 			}
-			if (hasBackup) {
-				// A writer can still save through an open descriptor after our last read.
-				// Retain the original inode or tree. Only discard our staging links.
-				published = true;
-				try {
-					if (change.kind === 'document') {
-						await fs.unlink(next);
-						await fs.unlink(path.join(stage, 'probe'));
-					} else {
-						await fs.rm(next, { recursive: true });
-					}
-					const unchanged = change.kind === 'skill'
-						? sameTree(change.before!, await readTree(backup))
-						: (await projectDocument(stage, 'previous'))?.equals(change.before!);
-					if (!unchanged) {
-						throw new PathConflict();
-					}
-				} catch {
-					backups.push(path.relative(root, backup));
-					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
+			checkEditors();
+			await publishSkillTree(next, target, check);
+		} else if (!change.before) {
+			// Publish complete bytes in one no-overwrite operation, even for new files.
+			writeFileSync(check(next), change.after, { flag: 'wx' });
+			checkEditors();
+			await fs.link(check(next), check(target));
+		} else {
+			writeFileSync(check(next), change.after, { flag: 'wx', mode: info?.mode });
+			if (!info?.isFile()) {
+				throw new PathConflict(`Changed since preview: ${change.target}`);
+			}
+			// Fail before moving the original on filesystems without hard-link support.
+			await fs.link(check(next), check(path.join(stage, 'probe')));
+			// Compare the actual displaced file. A check at the original path races with rename.
+			checkEditors();
+			await fs.rename(check(target), check(backup));
+			hasBackup = true;
+			if (!(await projectDocument(stage, 'previous'))?.equals(change.before)) {
+				throw new PathConflict(`Changed since preview: ${change.target}`);
+			}
+			// A hard link publishes the complete staged file only if the name is still free.
+			checkEditors();
+			await fs.link(check(next), check(target));
+		}
+		if (hasBackup) {
+			// A writer can still save through an open descriptor after our last read.
+			// Retain the original inode or tree. Only discard our staging links.
+			published = true;
+			try {
+				if (change.kind === 'document') {
+					await fs.unlink(check(next));
+					await fs.unlink(check(path.join(stage, 'probe')));
+				} else {
+					await fs.rm(check(next), { recursive: true });
 				}
-				backups.push(path.relative(root, backup));
-			}
-		} finally {
-			// Keep the backup on disk if another writer prevents restoring it.
-			if (hasBackup && !published) {
-				try {
-					if (change.kind === 'document') {
-						await fs.link(backup, target);
-					} else {
-						await publishSkillTree(backup, target);
-						// Another writer may still have the original directory open.
-						// Preserve it even if we could restore all known files.
-						await fs.rm(next, { recursive: true });
-						backups.push(path.relative(root, backup));
-					}
-				} catch {
-					backups.push(path.relative(root, backup));
-					throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${backup}`);
+				const unchanged = change.kind === 'skill'
+					? sameTree(change.before!, await readTree(backup))
+					: (await projectDocument(stage, 'previous'))?.equals(change.before!);
+				if (!unchanged) {
+					throw new PathConflict();
 				}
+			} catch {
+				backups.push(previous);
+				throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${path.join(root, previous)}`);
 			}
-			if (!published && !(hasBackup && change.kind === 'skill')) {
-				await fs.rm(stage, { recursive: true, force: true });
+			backups.push(previous);
+		}
+	} finally {
+		// Keep the backup on disk if another writer prevents restoring it.
+		if (hasBackup && !published) {
+			try {
+				if (change.kind === 'document') {
+					await fs.link(check(backup), check(target));
+				} else {
+					await publishSkillTree(backup, target, check);
+					// Another writer may still have the original directory open.
+					// Preserve it even if we could restore all known files.
+					await fs.rm(check(next), { recursive: true });
+					backups.push(previous);
+				}
+			} catch {
+				backups.push(previous);
+				throw new PathConflict(`Changed during update: ${change.target}. Previous files are at ${path.join(root, previous)}`);
 			}
+		}
+		if (!published && !(hasBackup && change.kind === 'skill')) {
+			await fs.rm(check(stage), { recursive: true, force: true });
 		}
 	}
 }

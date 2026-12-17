@@ -4,8 +4,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
-  applyPlan, assistants, contextPath, makePlan, readBundle, RecoveryError, skillStatus,
+  applyPlan, touchesDestination, assistants, contextPath, makePlan, readBundle, RecoveryError, skillStatus,
 } = require('../client/out/core/ai-assistance');
+
+// Fault injection matches the selected path even when writes are bound to an open directory on Linux.
+function projectName(file) {
+  return file.replace(/^\/proc\/self\/fd\/\d+(?=\/)/, fd => require('node:fs').readlinkSync(fd));
+}
 
 const bundled = path.join(__dirname, '../agent-skills');
 async function workspace(t) {
@@ -13,6 +18,85 @@ async function workspace(t) {
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test('dirty destinations include files and Skill descendants through a workspace alias', async t => {
+  const root = await workspace(t);
+  const links = await workspace(t);
+  const alias = path.join(links, 'alias');
+  await fs.symlink(root, alias, 'junction');
+  const skill = path.join(root, 'skill');
+  await fs.mkdir(skill);
+  const file = path.join(skill, 'SKILL.md');
+  await fs.writeFile(file, 'original');
+  const editor = path.join(alias, 'skill/SKILL.md');
+  assert.ok(touchesDestination(file, editor));
+  assert.ok(touchesDestination(skill, editor));
+  assert.ok(touchesDestination(skill, path.join(alias, 'skill/new.md')));
+  assert.equal(touchesDestination(skill, path.join(alias, 'other.md')), false);
+});
+
+test('a changed destination parent stops publication and cleanup through a link', async t => {
+  const root = await workspace(t);
+  const outside = await workspace(t);
+  const folder = path.join(root, 'docs');
+  await fs.mkdir(folder);
+  const changes = [{ kind: 'document', target: 'docs/info.md', after: Buffer.from('new') }];
+  let checks = 0;
+  await assert.rejects(applyPlan(root, { changes }, () => {
+    if (++checks === 2) {
+      const sync = require('node:fs');
+      sync.renameSync(folder, path.join(root, 'moved'));
+      sync.symlinkSync(outside, folder, 'junction');
+    }
+  }), /Output directory changed/);
+  assert.deepEqual(await fs.readdir(outside), []);
+  assert.equal(require('node:fs').existsSync(path.join(root, 'moved/info.md')), false);
+});
+
+test('snapshot updates reject local edits, roll back on failure and remove retired references', async t => {
+  const root = await workspace(t);
+  const target = path.join(root, 'agent-skills');
+  const lock = path.join(root, 'skills.lock.json');
+  const source = path.join(root, 'checkout');
+  await fs.cp(bundled, target, { recursive: true });
+  await fs.copyFile(path.join(__dirname, '../skills.lock.json'), lock);
+  const original = await fs.readFile(lock, 'utf8');
+  await fs.cp(bundled, path.join(source, 'skills'), { recursive: true });
+  const old = 'flc-liquid/references/engine.md';
+  const renamed = 'flc-liquid/references/updated.md';
+  await fs.rename(path.join(source, 'skills', old), path.join(source, 'skills', renamed));
+  const script = await fs.readFile(path.join(__dirname, '../scripts/skills.js'), 'utf8');
+  const commit = 'a'.repeat(40);
+  const sync = require('node:fs');
+  function run(fail = false) {
+    const deps = {
+      fs: { ...sync, renameSync(from, to) {
+        if (fail && to === lock && path.basename(from) === 'next.json') throw new Error('injected failure');
+        sync.renameSync(from, to);
+      }},
+      child_process: { execFileSync: (_, args) => ({
+        'rev-parse': commit, status: '', remote: 'https://github.com/servicewell/flc-mcp.git'
+      })[args[2]] }
+    };
+    require('node:vm').runInNewContext(script, {
+      __dirname: path.join(root, 'scripts'), process: { argv: ['node', 'skills.js', source, commit] },
+      require: id => deps[id.replace(/^node:/, '')] ?? require(id)
+    });
+  }
+  const file = path.join(target, old);
+  const contents = await fs.readFile(file);
+  await fs.writeFile(file, 'local');
+  assert.throws(() => run(), /Skill drift/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'local');
+  await fs.writeFile(file, contents);
+  assert.throws(() => run(true), /injected failure/);
+  assert.deepEqual(await fs.readFile(file), contents);
+  assert.equal(await fs.readFile(lock, 'utf8'), original);
+  run();
+  assert.equal(sync.existsSync(file), false);
+  assert.deepEqual(await fs.readFile(path.join(target, renamed)), contents);
+  assert.equal(JSON.parse(await fs.readFile(lock, 'utf8')).commit, commit);
+});
 
 test('a later conflict reports originals retained earlier in the plan', async t => {
   const root = await workspace(t);
@@ -116,7 +200,7 @@ test('restores an edit saved at the document rename boundary', async t => {
   let injected = false;
   t.mock.method(fs, 'rename', async (from, to) => {
     // Intercept the first rename touching the document, before the OS performs it.
-    if (!injected && (from === target || to === target)) {
+    if (!injected && (projectName(from) === target || projectName(to) === target)) {
       injected = true;
       await fs.writeFile(target, edit);
     }
@@ -135,7 +219,7 @@ test('keeps both documents when an editor recreates the destination during publi
   const plan = await makePlan(root, [], 'context');
   const link = fs.link;
   t.mock.method(fs, 'link', async (from, to) => {
-    if (to === target && path.basename(from) === 'next') {
+    if (projectName(to) === target && path.basename(from) === 'next') {
       await fs.writeFile(target, 'Recreated', { flag: 'wx' });
     }
     return link(from, to);
@@ -154,7 +238,7 @@ test('detects an edit made through an open handle while publishing the new docum
   const handle = await fs.open(target, 'a');
   const link = fs.link;
   t.mock.method(fs, 'link', async (from, to) => {
-    if (to === target && path.basename(from) === 'next') {
+    if (projectName(to) === target && path.basename(from) === 'next') {
       await handle.write(' plus edit');
     }
     return link(from, to);
@@ -180,7 +264,7 @@ for (const phase of ['publication', 'restoration']) {
     let competing;
     let attempts = 0;
     t.mock.method(fs, 'mkdir', async (folder, options) => {
-      if (folder === target) {
+      if (projectName(folder) === target) {
         attempts++;
         if (phase === 'restoration' && attempts === 1) throw new Error('injected publish failure');
         if (!competing) {
@@ -215,10 +299,10 @@ test('retains the displaced Skill when an open file changes during directory pub
   let previous;
   t.mock.method(fs, 'rename', async (from, to) => {
     await rename(from, to);
-    if (from === target) previous = to;
+    if (projectName(from) === target) previous = projectName(to);
   });
   t.mock.method(fs, 'mkdir', async (folder, options) => {
-    if (folder === target) {
+    if (projectName(folder) === target) {
       // Windows prevents a directory rename with an open child. Open the same inode after displacement.
       handle = await fs.open(path.join(previous, relative), 'a');
       await handle.write(' saved during publish');
@@ -251,7 +335,7 @@ for (const kind of ['document', 'skill']) {
     const rename = fs.rename;
     t.mock.method(fs, 'rename', async (from, to) => {
       await rename(from, to);
-      if (from === target) handle = await fs.open(isSkill ? path.join(to, 'SKILL.md') : to, 'a');
+      if (projectName(from) === target) handle = await fs.open(isSkill ? path.join(to, 'SKILL.md') : to, 'a');
     });
     try {
       const backups = await applyPlan(root, { changes: [change], changelog: [] });
@@ -274,7 +358,7 @@ test('publishes a complete new instruction without overwriting a concurrent save
   const change = plan.changes.find(c => c.target === 'AGENTS.md');
   const link = fs.link;
   t.mock.method(fs, 'link', async (from, to) => {
-    if (to === target) {
+    if (projectName(to) === target) {
       assert.deepEqual(await fs.readFile(from), change.after);
       await fs.writeFile(target, 'Concurrent save', { flag: 'wx' });
     }

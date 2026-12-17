@@ -53,7 +53,7 @@ includeInIG:
 
 Set `autoGenerateOnTransform` to `true` to create or replace `input/fsh/examples/Example-Patient.fsh` after a successful single conversion of the mapped input to FHIR JSON. Keep it `false` to generate only on request. Each output must be a workspace `.fsh` file. With enabled mappings and a working CLI, use **FLC: Generate IG example (FSH)** on a saved result from this session or a directly mapped FHIR JSON file. The command keeps its ID, `vscode-fhir-liquid-converter.convertFhirToFsh`. Save pending edits first.
 
-Use a dedicated path for each generated example. FLC can replace a saved file that was already there when the command started. If it detects a new, changed or deleted target during generation, it skips the write. Review your edits before running the command again.
+Use a dedicated path for each generated example. Creating a new example requires a filesystem that supports hard links. This protects a file created by another writer during generation. FLC can replace a saved file that was already there when the command started. If it detects a new, changed or deleted target during generation, it skips the write. Review your edits before running the command again.
 
 FLC passes one resource to GoFSH in a temporary directory, then removes the directory. GoFSH can use its own FHIR cache and contact package servers. Use synthetic data and trusted tools and packages. If GoFSH is missing, the action stays hidden and the FHIR result remains available. The first skipped automatic example offers setup guidance once per workspace. The optional official extension and the CLI work independently.
 

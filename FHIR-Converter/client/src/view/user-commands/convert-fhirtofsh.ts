@@ -113,7 +113,19 @@ function mappingFor(input: string) {
 }
 
 function outputKey(output: string) {
-	return platform === 'win32' || platform === 'darwin' ? output.toLowerCase() : output;
+	if (platform !== 'darwin' && platform !== 'win32') return output;
+	// Check an existing name on the destination volume without creating a probe file.
+	// Use a parent if the example or its directory does not yet exist.
+	for (let file = output; file !== path.dirname(file); file = path.dirname(file)) {
+		const name = path.basename(file);
+		const alternate = name.replace(/[a-z]/i, c => c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase());
+		if (alternate === name) continue;
+		const actual = statSync(file, { bigint: true, throwIfNoEntry: false });
+		if (!actual) continue;
+		const alias = statSync(path.join(path.dirname(file), alternate), { bigint: true, throwIfNoEntry: false });
+		return alias && alias.dev === actual.dev && alias.ino === actual.ino ? output.toLowerCase() : output;
+	}
+	return output;
 }
 
 function reserve(output: string) {
@@ -217,8 +229,12 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		if (!automatic && generations.get(key) === generation) {
 			await vscode.window.showTextDocument(vscode.Uri.file(output), { viewColumn: vscode.ViewColumn.Four });
 		}
-	} catch {
+	} catch (error) {
 		if (generation && generations.get(generation.key) !== generation) return;
+		if (error.code === 'FLC_LINK_UNAVAILABLE') {
+			vscode.window.showWarningMessage('Creating a new IG example requires hard links. Select an output folder on a filesystem that supports hard links.');
+			return;
+		}
 		// CLI errors may contain resource content. Do not copy them to telemetry or the output channel.
 		vscode.window.showWarningMessage('FLC could not generate the IG example. Check the mapped paths, FHIR JSON and external GoFSH installation.');
 		refresh();

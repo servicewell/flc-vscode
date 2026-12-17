@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { applyPlan, assistants, contextPath, makePlan, readBundle, RecoveryError, Skill, skillStatus } from '../core/ai-assistance';
+import { applyPlan, touchesDestination, assistants, contextPath, makePlan, readBundle, RecoveryError, Skill, skillStatus } from '../core/ai-assistance';
 
 const viewId = 'vscode-fhir-liquid-converter.aiAssistance';
 const commands = [
@@ -124,11 +124,13 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 				return;
 			}
 			const changedPaths = plan.changes.map(change => path.join(root, change.target));
-			if (vscode.workspace.textDocuments.some(doc => doc.isDirty && changedPaths.some(target =>
-				containsPath(target, doc.uri.fsPath)))) {
-				throw new Error('Save or close unsaved files at the proposed destinations and preview the changes again.');
-			}
-			await showRecovery(await applyPlan(root, plan));
+			const checkEditors = () => {
+				if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === 'file' &&
+					changedPaths.some(target => touchesDestination(target, doc.uri.fsPath)))) {
+					throw new Error('Save or close unsaved files at the proposed destinations and preview the changes again.');
+				}
+			};
+			await showRecovery(await applyPlan(root, plan, checkEditors));
 			await vscode.window.showInformationMessage('FLC AI Assistance changes applied. Start a fresh assistant session to load project changes.');
 		} catch (error) {
 			vscode.window.showErrorMessage(`FLC AI Assistance: ${error.message}`);
@@ -172,9 +174,4 @@ export function registerAiAssistance(context: vscode.ExtensionContext) {
 
 function summarize(versions: string[]): string {
 	return [...new Set(versions)].join(', ') || 'None';
-}
-
-function containsPath(target: string, file: string): boolean {
-	const relative = path.relative(target, file);
-	return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));
 }

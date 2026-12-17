@@ -1,9 +1,7 @@
 // Copyright Service Well AB. Licensed under Apache-2.0.
 import { execFile } from 'node:child_process';
-import {
-	closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, openSync,
-	realpathSync, renameSync, unlinkSync, writeFileSync
-} from 'node:fs';
+import { closeSync, fstatSync, linkSync, lstatSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { outputDirectory } from './project-directory';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -133,38 +131,6 @@ export function exampleRevision(file: string): string | null {
 	return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
 }
 
-// Check each path component before creating the next. Keep directory identity
-// across staging, including on hosts without descriptor-relative path support.
-function outputDirectory(root: string, parent: string) {
-	const base = realpathSync.native(root);
-	let directory = base;
-	for (const part of path.relative(root, parent).split(path.sep).filter(Boolean)) {
-		directory = path.join(directory, part);
-		try { mkdirSync(directory); } catch (error) {
-			if (error.code !== 'EEXIST') throw error;
-		}
-		if (!lstatSync(directory).isDirectory()) throw new Error('Unsafe output directory');
-	}
-	const original = lstatSync(directory, { bigint: true });
-	const check = () => {
-		const current = lstatSync(parent, { bigint: true });
-		if (!current.isDirectory() || current.ino !== original.ino || current.dev !== original.dev ||
-			path.relative(directory, realpathSync.native(parent))) throw new Error('Output directory changed');
-	};
-	check();
-	// Linux exposes descriptor-relative paths to Node through procfs.
-	if (process.platform !== 'linux') return { directory, check, close() {} };
-	const fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-	try {
-		const bound = fstatSync(fd, { bigint: true });
-		if (bound.dev !== original.dev || bound.ino !== original.ino) throw new Error('Output directory changed');
-		return { directory: '/proc/self/fd/' + fd, check, close: () => closeSync(fd) };
-	} catch (error) {
-		closeSync(fd);
-		throw error;
-	}
-}
-
 export async function saveExample(root: string, file: string, content: string,
 	expected = exampleRevision(file), stillCurrent = () => true) {
 	const target = examplePath(root, '', file);
@@ -192,8 +158,16 @@ export async function saveExample(root: string, file: string, content: string,
 			if (!stillCurrent()) return false;
 			parent.check();
 			if (!sameFile() || exampleRevision(destination) !== expected) return false;
-			if (expected === null) linkSync(pending, destination);
-			else renameSync(pending, destination);
+			if (expected === null) {
+				try {
+					linkSync(pending, destination);
+				} catch (error) {
+					if (['EPERM', 'EOPNOTSUPP', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes(error.code)) {
+						throw Object.assign(new Error('Hard links unavailable'), { code: 'FLC_LINK_UNAVAILABLE' });
+					}
+					throw error;
+				}
+			} else renameSync(pending, destination);
 			return true;
 		} finally {
 			if (sameFile()) unlinkSync(pending);

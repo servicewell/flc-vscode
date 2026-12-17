@@ -289,13 +289,17 @@ for (const edit of ['saved', 'created', 'deleted', 'dirty alias']) {
     h.gofsh.generateExample = async () => {
       if (edit === 'deleted') fs.unlinkSync(output);
       else if (edit === 'dirty alias') {
-        h.workspace.textDocuments.push({ uri: { scheme: 'file', fsPath: output.toLowerCase() }, isDirty: true });
+        h.workspace.textDocuments.push({ uri: { scheme: 'file', fsPath: path.join(path.dirname(output), 'example.fsh') }, isDirty: true });
       } else fs.writeFileSync(output, 'Instance: User edit');
       return 'Instance: Stale';
     };
     await h.transform();
     if (edit === 'deleted') assert.equal(fs.existsSync(output), false);
-    else assert.equal(fs.readFileSync(output, 'utf8'), edit === 'dirty alias' ? 'Instance: Original' : 'Instance: User edit');
+    else if (edit === 'dirty alias') {
+      const alias = path.join(path.dirname(output), 'example.fsh');
+      const shared = fs.existsSync(alias) && fs.statSync(alias).ino === fs.statSync(output).ino;
+      assert.equal(fs.readFileSync(output, 'utf8'), shared ? 'Instance: Original' : 'Instance: Stale');
+    } else assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: User edit');
   });
 }
 
@@ -350,6 +354,15 @@ test('a replaced parent cannot redirect the staged example into another folder',
   assert.ok(changed);
   assert.deepEqual(fs.readdirSync(outside), []);
   assert.equal(fs.existsSync(path.join(root, 'moved/Example.fsh')), false);
+});
+
+test('explains unavailable hard links separately from GoFSH failures', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  h.gofsh.saveExample = async () => { throw Object.assign(new Error(), { code: 'FLC_LINK_UNAVAILABLE' }); };
+  await h.transform();
+  assert.match(h.notices[0], /hard links/);
 });
 
 for (const shared of [true, false]) {

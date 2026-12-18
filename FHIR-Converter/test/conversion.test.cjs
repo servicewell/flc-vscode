@@ -179,6 +179,39 @@ test('missing metadata reaches the creation prompt, malformed metadata stays a p
   }
 });
 
+test('batch CLI diagnostics, paths and malformed resources stay out of host and Output logs', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC-sensitive-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const template = path.join(root, 'sensitive-template.liquid');
+  fs.writeFileSync(template, '');
+  const logs = [], errors = [], options = [];
+  const { batchConvertCommand } = load('client/out/view/user-commands/convert-batch.js', {
+    vscode: {
+      workspace: { workspaceFolders: [{ uri: { fsPath: root } }] },
+      window: { showErrorMessage: msg => errors.push(msg), showInformationMessage() {} }
+    },
+    '../../extension': { logChannel: { show() {}, appendLine: line => logs.push(line) } },
+    '../../core/globals': { globals: { settingManager: { getWorkspaceState: key => key === 'templateFolder' ? root : template } } },
+    '../../core/common/utils/engine-utils': { resolveEngineFolder: () => root },
+    child_process: { execFileSync: (_, args, opts) => {
+      options.push(Array.from(opts.stdio));
+      if (options.length === 1) throw Object.assign(new Error('sensitive command'), { stderr: Buffer.from('sensitive diagnostic') });
+      const output = args[args.indexOf('-o') + 1];
+      fs.writeFileSync(path.join(output, 'sensitive-record.json'), 'sensitive invalid JSON');
+      fs.writeFileSync(path.join(output, 'sensitive-wrapped.json'), '{"FhirResource":{"resourceType":"Patient","id":"synthetic"}}');
+    } }
+  });
+  await batchConvertCommand({ fsPath: root });
+  assert.deepEqual(errors, ['Batch conversion failed: sensitive diagnostic']);
+  assert.equal(logs.at(-1), 'Batch conversion failed.');
+  fs.writeFileSync(path.join(root, 'sushi-config.yaml'), 'resources:\n');
+  await batchConvertCommand({ fsPath: root });
+  assert.deepEqual(options, Array(2).fill(['ignore', 'ignore', 'pipe']));
+  assert.match(fs.readFileSync(path.join(root, 'sushi-config.yaml'), 'utf8'), /Patient\/synthetic/);
+  assert.match(logs.join(' '), /Failed to normalize/);
+  assert.doesNotMatch(logs.join(' '), /sensitive|synthetic/);
+});
+
 function cliFixture(t, execute) {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC engine '));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

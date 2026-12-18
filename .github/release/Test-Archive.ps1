@@ -66,7 +66,8 @@ try {
         throw 'Unexpected Marketplace identity or license'
     }
     Assert-Bytes 'extension/LICENSE.txt' 'FHIR-Converter/LICENSE'
-    foreach ($file in 'NOTICE','LICENSE-MICROSOFT','THIRD-PARTY-NOTICES.txt','client/out/runtime-notices.txt','skills.lock.json') {
+    foreach ($file in 'NOTICE','LICENSE-MICROSOFT','THIRD-PARTY-NOTICES.txt','client/out/runtime-notices.txt','skills.lock.json',
+        'client/out/FLC.Directory.dll','client/out/FLC.Directory.runtimeconfig.json') {
         Assert-Bytes "extension/$file" "FHIR-Converter/$file"
     }
     $prefix = 'extension/client/engine/'

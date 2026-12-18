@@ -1,6 +1,8 @@
-import { createHash } from 'crypto';
-import { promises as fs, Stats, lstatSync, statSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs';
-import { outputDirectory } from './project-directory';
+import { createHash, randomUUID } from 'crypto';
+import { promises as fs, Stats, lstatSync, writeFileSync } from 'fs';
+import { createDirectory } from './create-directory';
+import { captureProject, checkProject, outputDirectory, Project } from './project-directory';
+export { touchesDestination } from './project-directory';
 import * as path from 'path';
 
 export const assistants = [
@@ -34,6 +36,7 @@ interface SkillStatus {
 }
 
 export interface Plan {
+	project: Project;
 	changelog: string[];
 	changes: Change[];
 }
@@ -236,7 +239,7 @@ async function context(root: string, before: Buffer | undefined): Promise<Buffer
 }
 
 export async function makePlan(root: string, bundle: Skill[], action: 'install' | 'update' | 'context'): Promise<Plan> {
-	const plan: Plan = { changelog: [], changes: [] };
+	const plan: Plan = { project: captureProject(root), changelog: [], changes: [] };
 	if (action !== 'context') {
 		for (const assistant of assistants) {
 			for (const skill of bundle) {
@@ -290,6 +293,7 @@ export async function makePlan(root: string, bundle: Skill[], action: 'install' 
 			plan.changelog.push(`Keep ${target} (${error.message})`);
 		}
 	}
+	checkProject(root, plan.project);
 	return plan;
 }
 
@@ -299,29 +303,16 @@ export class RecoveryError extends Error {
 	}
 }
 
-// Match missing destinations lexically and existing aliases by file or ancestor identity.
-export function touchesDestination(target: string, file: string) {
-	const relative = path.relative(target, file);
-	if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) return true;
-	const destination = statSync(target, { bigint: true, throwIfNoEntry: false });
-	if (!destination) return false;
-	for (let current = file; current !== path.dirname(current); current = path.dirname(current)) {
-		const item = statSync(current, { bigint: true, throwIfNoEntry: false });
-		if (item && destination.dev === item.dev && destination.ino === item.ino) return true;
-		if (!destination.isDirectory()) break;
-	}
-	return false;
-}
-
 export async function applyPlan(root: string, plan: Plan, checkEditors = () => {},
 	checkAccess = () => {}): Promise<string[]> {
+	checkProject(root, plan.project);
 	const backups: string[] = [];
 	try {
 		for (const change of plan.changes) {
 			checkAccess();
 			checkEditors();
 			const target = path.resolve(root, change.target);
-			const parent = outputDirectory(root, path.dirname(target));
+			const parent = await outputDirectory(root, path.dirname(target), plan.project, () => { checkAccess(); checkEditors(); });
 			try {
 				await applyChange(root, change, backups, parent, checkEditors, checkAccess);
 			} finally {
@@ -340,7 +331,7 @@ export async function applyPlan(root: string, plan: Plan, checkEditors = () => {
 // A POSIX directory rename can replace a concurrently created empty directory.
 // Claim every name exclusively and expose the entry point only after its references.
 async function publishSkillTree(source: string, destination: string, check: (file: string) => string,
-	checkWorkspace: () => void) {
+	checkWorkspace: () => void, parent: OutputDirectory) {
 	// An unrelated directory can replace a claimed name while a link is pending.
 	// Keep every identity, including completed reference folders, through cleanup.
 	const claimed = new Map<string, import('node:fs').BigIntStats>();
@@ -357,7 +348,10 @@ async function publishSkillTree(source: string, destination: string, check: (fil
 		if (!info.isDirectory()) throw new PathConflict('Invalid Skill directory');
 		const entries = await fs.readdir(check(folder), { withFileTypes: true });
 		verify();
-		mkdirSync(check(target), { mode: info.mode });
+		const container = target === destination ? parent.identity : claimed.get(path.dirname(target));
+		if (!container) throw new PathConflict('Unclaimed Skill directory');
+		await createDirectory(check(target), container, info.mode);
+		verify();
 		const directory = lstatSync(target, { bigint: true });
 		if (!directory.isDirectory()) throw new PathConflict('Invalid Skill directory');
 		claimed.set(target, directory);
@@ -382,15 +376,21 @@ async function publishSkillTree(source: string, destination: string, check: (fil
 	return verify;
 }
 
+type OutputDirectory = Awaited<ReturnType<typeof outputDirectory>>;
+
 // Track every retained original, including partial updates.
 async function applyChange(root: string, change: Change, backups: string[],
-	parent: ReturnType<typeof outputDirectory>, checkEditors: () => void, checkAccess: () => void) {
+	parent: OutputDirectory, checkEditors: () => void, checkAccess: () => void) {
 	const target = path.join(parent.directory, path.basename(change.target));
 	const info = await projectPath(root, change.target);
 	checkAccess();
+	checkEditors();
 	parent.check();
-	const stage = mkdtempSync(path.join(parent.directory, '.flc-stage-'));
+	const stage = path.join(parent.directory, '.flc-stage-' + randomUUID());
+	await createDirectory(stage, parent.identity, 0o700);
+	parent.check();
 	const stageInfo = lstatSync(stage, { bigint: true });
+	const staged = new Map([[stage, stageInfo]]);
 	const previous = path.join(path.dirname(change.target), path.basename(stage), 'previous');
 	// Check the selected parent and staging area again after each async operation.
 	// Recovery uses the same checks as publication, including nested Skill directories.
@@ -407,7 +407,11 @@ async function applyChange(root: string, change: Change, backups: string[],
 		let current = parent.directory;
 		for (const part of relative.split(path.sep).slice(0, -1)) {
 			current = path.join(current, part);
-			if (!lstatSync(current).isDirectory()) throw new PathConflict('Linked or invalid directory');
+			const info = lstatSync(current, { bigint: true });
+			const expected = staged.get(current);
+			if (!info.isDirectory() || (expected && (expected.dev !== info.dev || expected.ino !== info.ino))) {
+				throw new PathConflict('Linked or invalid directory');
+			}
 		}
 		return file;
 	}
@@ -419,9 +423,19 @@ async function applyChange(root: string, change: Change, backups: string[],
 	// Revocation stops forward work. Recovery must still be able to restore a displaced original.
 	const checkRecovery = () => { parent.check(); checkEditors(); };
 	const checkWorkspace = () => { checkAccess(); checkRecovery(); };
+	async function stageDirectory(file: string) {
+		const container = staged.get(path.dirname(file));
+		if (!container) throw new PathConflict('Invalid staging directory');
+		checkWorkspace();
+		await createDirectory(check(file), container);
+		const info = lstatSync(check(file), { bigint: true });
+		if (!info.isDirectory()) throw new PathConflict('Invalid staging directory');
+		staged.set(file, info);
+	}
 	try {
+		checkWorkspace();
 		if (change.kind === 'skill') {
-			mkdirSync(check(next));
+			await stageDirectory(next);
 			for (const [file, bytes] of change.after) {
 				const output = path.join(next, file);
 				const relative = path.relative(next, output);
@@ -429,8 +443,9 @@ async function applyChange(root: string, change: Change, backups: string[],
 				let folder = next;
 				for (const part of relative.split(path.sep).slice(0, -1)) {
 					folder = path.join(folder, part);
-					if (!lstatSync(check(folder), { throwIfNoEntry: false })) mkdirSync(folder);
+					if (!staged.has(folder)) await stageDirectory(folder);
 				}
+				checkWorkspace();
 				writeFileSync(check(output), bytes, { flag: 'wx' });
 			}
 			// Check hard-link support before displacing any project files.
@@ -447,7 +462,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 			} else if (info || change.before || await projectPath(root, change.target)) {
 				throw new PathConflict(`Changed since preview: ${change.target}`);
 			}
-			verifySkill = await publishSkillTree(next, target, check, checkWorkspace);
+			verifySkill = await publishSkillTree(next, target, check, checkWorkspace, parent);
 		} else if (!change.before) {
 			// Publish complete bytes in one no-overwrite operation, even for new files.
 			writeFileSync(check(next), change.after, { flag: 'wx' });
@@ -501,7 +516,7 @@ async function applyChange(root: string, change: Change, backups: string[],
 				if (change.kind === 'document') {
 					await fs.link(check(backup), check(target));
 				} else {
-					const verifyRestored = await publishSkillTree(backup, target, check, checkRecovery);
+					const verifyRestored = await publishSkillTree(backup, target, check, checkRecovery, parent);
 					// Another writer may still have the original directory open.
 					// Preserve it even if we could restore all known files.
 					await fs.rm(check(next), { recursive: true });

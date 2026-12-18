@@ -73,6 +73,8 @@ extension/client/engine/appsettings.Production.json
 extension/client/engine/appsettings.json
 extension/client/engine/it/DotLiquid.resources.dll
 extension/client/engine/xunit.abstractions.dll
+extension/client/out/FLC.Directory.dll
+extension/client/out/FLC.Directory.runtimeconfig.json
 extension/client/out/extension.bundle.js
 extension/client/out/runtime-notices.txt
 extension/client/package.json

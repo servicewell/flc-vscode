@@ -45,6 +45,7 @@ try {
         $skills = @(Get-ChildItem agent-skills -Recurse -File)
         if ($skills.Count -ne 8) { throw 'Expected six Skills and two references' }
         $files = $skills + @(Get-Item assets/servicewell_logo_small.png,client/out/extension.bundle.js,server/out/server.bundle.js,LICENSE,LICENSE-MICROSOFT,NOTICE,THIRD-PARTY-NOTICES.txt,client/out/runtime-notices.txt,skills.lock.json)
+        $files += @(Get-Item client/out/FLC.Directory.dll,client/out/FLC.Directory.runtimeconfig.json)
         foreach ($file in $files) {
             $name = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
             if ($name -ceq "LICENSE") { $name = "LICENSE.txt" }

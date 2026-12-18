@@ -415,6 +415,47 @@ for (const edit of ['saved', 'created', 'deleted', 'dirty alias']) {
   });
 }
 
+for (const phase of ['during GoFSH', 'before staging']) {
+  test('GoFSH never creates output in an identical replacement project ' + phase, async t => {
+    const h = host(t);
+    h.workspace.isTrusted = true;
+    h.refresh();
+    const old = path.join(temp(t), 'original');
+    const swap = () => {
+      fs.renameSync(h.root, old);
+      fs.mkdirSync(h.root);
+      fs.writeFileSync(h.result.fsPath, resource);
+    };
+    h.gofsh.generateExample = async () => {
+      if (phase === 'during GoFSH') swap();
+      return 'private example';
+    };
+    h.gofsh.saveExample = (...args) => {
+      if (phase === 'before staging') swap();
+      return saveExample(...args);
+    };
+    await h.transform();
+    assert.deepEqual(fs.readdirSync(old), ['result.json']);
+    assert.deepEqual(fs.readdirSync(h.root), ['result.json']);
+    assert.doesNotMatch(h.notices.join(' '), /private example|synthetic/);
+  });
+}
+
+test('a dirty missing FSH example through a linked project prevents creation', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.refresh();
+  const alias = path.join(temp(t), 'project');
+  fs.symlinkSync(h.root, alias, 'junction');
+  h.gofsh.saveExample = saveExample;
+  h.gofsh.generateExample = async () => {
+    h.workspace.textDocuments.push({ uri: { scheme: 'file', fsPath: path.join(alias, 'input/fsh/Example.fsh') }, isDirty: true });
+    return 'private example';
+  };
+  await h.transform();
+  assert.deepEqual(fs.readdirSync(h.root), ['result.json']);
+});
+
 test('unsaved FSH edits through a linked folder prevent replacement', async t => {
   const h = host(t);
   h.workspace.isTrusted = true;

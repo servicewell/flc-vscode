@@ -3,6 +3,9 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const directories = require('../client/out/core/project-directory');
+const { captureProject } = directories;
+const creation = require('../client/out/core/create-directory');
 const {
   applyPlan, touchesDestination, assistants, contextPath, makePlan, readBundle, RecoveryError, skillStatus,
 } = require('../client/out/core/ai-assistance');
@@ -14,7 +17,7 @@ function projectName(file) {
 
 const bundled = path.join(__dirname, '../agent-skills');
 async function workspace(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flc-ai-test-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flc-ai-test-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
@@ -41,6 +44,7 @@ test('a linked workspace root accepts documents but rejects linked subdirectorie
   const alias = path.join(links, 'project');
   await fs.symlink(root, alias, 'junction');
   const write = target => applyPlan(alias, {
+    project: captureProject(alias),
     changes: [{ kind: 'document', target, after: Buffer.from('new') }], changelog: []
   });
   await write('AGENTS.md');
@@ -70,7 +74,7 @@ test('a replaced ancestor stops creation of the next directory', async t => {
     return current;
   });
   const changes = [{ kind: 'document', target, after: Buffer.from('new') }];
-  await assert.rejects(applyPlan(root, { changes }), /Output directory changed/);
+  await assert.rejects(applyPlan(root, { project: captureProject(root), changes }), /Output directory changed/);
   assert.ok(swapped);
   assert.deepEqual(await fs.readdir(outside), []);
 });
@@ -93,11 +97,42 @@ test('Linux binds each child creation to its open parent even at the mkdir bound
       return mkdir(file, ...args);
     });
     const changes = [{ kind: 'document', target: 'existing/next/info.md', after: Buffer.from('new') }];
-    await assert.rejects(applyPlan(root, { changes }), /Output directory changed/);
+    await assert.rejects(applyPlan(root, { project: captureProject(root), changes }), /Output directory changed/);
     assert.ok(swapped);
     assert.deepEqual(await fs.readdir(outside), []);
     assert.deepEqual(await fs.readdir(path.join(root, 'moved/next')), []);
   });
+
+test('a replaced parent cannot redirect the native create operation', async t => {
+  const root = await workspace(t);
+  const outside = await workspace(t);
+  const parent = path.join(root, 'parent');
+  await fs.mkdir(parent);
+  const expected = captureProject(parent);
+  await fs.rename(parent, path.join(root, 'old'));
+  await fs.symlink(outside, parent, 'junction');
+  await assert.rejects(creation.createDirectory(path.join(parent, 'child'), expected));
+  assert.deepEqual(await fs.readdir(outside), []);
+  await fs.unlink(parent);
+  await fs.mkdir(parent);
+  await assert.rejects(creation.createDirectory(path.join(parent, 'child'), expected));
+  assert.deepEqual(await fs.readdir(parent), []);
+  await creation.createDirectory(path.join(parent, 'child'), captureProject(parent));
+  assert.deepEqual(await fs.readdir(parent), ['child']);
+});
+
+test('a missing handle operation never falls back to path-based creation', async t => {
+  const root = await workspace(t);
+  if (process.platform === 'linux') {
+    t.mock.method(require('node:fs'), 'openSync', () => { throw new Error('no descriptor'); });
+  } else {
+    const search = process.env.PATH;
+    t.after(() => { process.env.PATH = search; });
+    process.env.PATH = root; // No dotnet executable, including for promisified execFile.
+  }
+  await assert.rejects(creation.createDirectory(path.join(root, 'missing'), captureProject(root)));
+  assert.deepEqual(await fs.readdir(root), []);
+});
 
 test('a changed destination parent stops publication and cleanup through a link', async t => {
   const root = await workspace(t);
@@ -106,7 +141,7 @@ test('a changed destination parent stops publication and cleanup through a link'
   await fs.mkdir(folder);
   const changes = [{ kind: 'document', target: 'docs/info.md', after: Buffer.from('new') }];
   let checks = 0;
-  await assert.rejects(applyPlan(root, { changes }, () => {
+  await assert.rejects(applyPlan(root, { project: captureProject(root), changes }, () => {
     if (++checks === 2) {
       const sync = require('node:fs');
       sync.renameSync(folder, path.join(root, 'moved'));
@@ -232,7 +267,7 @@ test('a later conflict reports originals retained earlier in the plan', async t 
   }));
   await fs.writeFile(path.join(root, 'CLAUDE.md'), 'original');
   await fs.writeFile(path.join(root, 'AGENTS.md'), 'late edit');
-  const error = await applyPlan(root, { changes, changelog: [] }).catch(e => e);
+  const error = await applyPlan(root, { project: captureProject(root), changes, changelog: [] }).catch(e => e);
   assert.ok(error instanceof RecoveryError);
   assert.match(error.message, /Changed since preview: AGENTS.md/);
   assert.equal(error.backups.length, 1);
@@ -267,7 +302,7 @@ test('previews and installs the six complete Skills in all three native location
     await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace(/\r?\n/g, '\r\n'));
   }
   const afterCheckout = await makePlan(root, bundle, 'update');
-  assert.deepEqual(afterCheckout, { changes: [], changelog: [] });
+  assert.deepEqual(afterCheckout, { project: plan.project, changes: [], changelog: [] });
 });
 
 test('updates owned files and preserves locally edited, unowned and newer Skills', async t => {
@@ -430,19 +465,19 @@ for (const phase of ['publication', 'restoration']) {
     const target = path.join(root, plan.changes[0].target);
     const original = await fs.readFile(path.join(target, 'SKILL.md'));
     const sync = require('node:fs');
-    const mkdir = sync.mkdirSync;
+    const mkdir = creation.createDirectory;
     let competing;
     let attempts = 0;
-    t.mock.method(sync, 'mkdirSync', (folder, options) => {
+    t.mock.method(creation, 'createDirectory', (folder, ...args) => {
       if (projectName(folder) === target) {
         attempts++;
         if (phase === 'restoration' && attempts === 1) throw new Error('injected publish failure');
         if (!competing) {
-          mkdir(target);
+          sync.mkdirSync(target);
           competing = sync.lstatSync(target, { bigint: true });
         }
       }
-      return mkdir(folder, options);
+      return mkdir(folder, ...args);
     });
     const error = await applyPlan(root, plan).catch(e => e);
     assert.ok(error instanceof RecoveryError);
@@ -466,19 +501,19 @@ test('retains the displaced Skill when an open file changes during directory pub
   let handle;
   const rename = fs.rename;
   const sync = require('node:fs');
-  const mkdir = sync.mkdirSync;
+  const mkdir = creation.createDirectory;
   let previous;
   t.mock.method(fs, 'rename', async (from, to) => {
     await rename(from, to);
     if (projectName(from) === target) previous = projectName(to);
   });
-  t.mock.method(sync, 'mkdirSync', (folder, options) => {
+  t.mock.method(creation, 'createDirectory', (folder, ...args) => {
     if (projectName(folder) === target) {
       // Windows prevents a directory rename with an open child. Open the same inode after displacement.
       handle = sync.openSync(path.join(previous, relative), 'a');
       sync.writeSync(handle, ' saved during publish');
     }
-    return mkdir(folder, options);
+    return mkdir(folder, ...args);
   });
   try {
     await assert.rejects(applyPlan(root, plan), e =>
@@ -509,7 +544,7 @@ for (const kind of ['document', 'skill']) {
       if (projectName(from) === target) handle = await fs.open(isSkill ? path.join(to, 'SKILL.md') : to, 'a');
     });
     try {
-      const backups = await applyPlan(root, { changes: [change], changelog: [] });
+      const backups = await applyPlan(root, { ...plan, changes: [change], changelog: [] });
       await handle.write(' late edit');
       assert.equal(backups.length, 1);
       const backup = path.join(root, backups[0]);
@@ -535,7 +570,74 @@ test('publishes a complete new instruction without overwriting a concurrent save
     }
     return link(from, to);
   });
-  await assert.rejects(applyPlan(root, { changes: [change] }), { code: 'EEXIST' });
+  await assert.rejects(applyPlan(root, { ...plan, changes: [change] }), { code: 'EEXIST' });
   assert.equal(await fs.readFile(target, 'utf8'), 'Concurrent save');
   assert.deepEqual(await fs.readdir(root), ['AGENTS.md']);
 });
+
+for (const kind of ['document', 'skill']) {
+  test('a dirty linked editor stops publication after displacement of a ' + kind, async t => {
+    const root = await workspace(t);
+    const alias = path.join(await workspace(t), 'project');
+    await fs.symlink(root, alias, 'junction');
+    const skill = (await readBundle(bundled))[0];
+    if (kind === 'skill') await applyPlan(root, await makePlan(root, [skill], 'install'));
+    else await fs.writeFile(path.join(root, 'AGENTS.md'), 'Original');
+    const plan = await makePlan(root, [{ ...skill, version: '2.0.0' }], 'update');
+    const change = plan.changes.find(c => kind === 'skill' ? c.kind === kind : c.target === 'AGENTS.md');
+    const target = path.join(root, change.target);
+    const suffix = kind === 'skill' ? 'SKILL.md' : '';
+    const editor = path.join(alias, change.target, suffix);
+    const original = await fs.readFile(editor);
+    const rename = fs.rename;
+    let displaced = false;
+    t.mock.method(fs, 'rename', async (from, to) => {
+      await rename(from, to);
+      if (projectName(from) === target) displaced = true;
+    });
+    const error = await applyPlan(root, { ...plan, changes: [change] }, () => {
+      if (displaced && touchesDestination(target, editor)) throw new Error('dirty linked editor');
+    }).catch(e => e);
+    assert.ok(displaced);
+    assert.ok(error instanceof Error);
+    if (kind === 'document') {
+      assert.match(error.message, /dirty linked editor/);
+      assert.deepEqual(await fs.readFile(target), original);
+    } else {
+      assert.ok(error instanceof RecoveryError);
+      assert.deepEqual(await fs.readFile(path.join(root, error.backups[0], suffix)), original);
+      await assert.rejects(fs.access(target), { code: 'ENOENT' });
+    }
+  });
+}
+
+for (const phase of ['preview', 'between changes', 'linked root']) {
+  test('a replacement project receives no installation writes during ' + phase, async t => {
+    const dir = await workspace(t);
+    const root = path.join(dir, 'selected');
+    const original = path.join(dir, 'original');
+    const replacement = path.join(dir, 'replacement');
+    await fs.mkdir(replacement);
+    if (phase === 'linked root') {
+      await fs.mkdir(original);
+      await fs.symlink(original, root, 'junction');
+    } else await fs.mkdir(root);
+    const plan = await makePlan(root, [], 'context');
+    const swap = () => {
+      const sync = require('node:fs');
+      if (phase === 'linked root') {
+        sync.unlinkSync(root);
+        sync.symlinkSync(replacement, root, 'junction');
+      } else {
+        sync.renameSync(root, original);
+        sync.renameSync(replacement, root);
+      }
+    };
+    if (phase !== 'between changes') swap();
+    await assert.rejects(applyPlan(root, plan, () => {}, () => {
+      if (phase === 'between changes' && require('node:fs').existsSync(path.join(root, contextPath))) swap();
+    }), /Output directory changed/);
+    assert.deepEqual(await fs.readdir(root), []);
+    if (phase === 'between changes') await fs.access(path.join(original, contextPath));
+  });
+}

@@ -252,6 +252,7 @@
 	"scripts": {
 		"vscode:prepublish": "node scripts/skills.js && node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
 		"compile": "tsc -b --noEmit",
+		"build:directory": "dotnet build scripts/directory/FLC.Directory.csproj -c Release --artifacts-path client/out/core/directory-build -o client/out",
 		"compile:emit": "tsc -b --force",
 		"watch": "tsc -b -w --noEmit",
 		"postinstall": "cd client && npm ci --ignore-scripts && cd ../server && npm ci --ignore-scripts && cd ..",
@@ -259,8 +260,8 @@
 		"download-templates": "cd test-data && bash download-templates.sh",
 		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
 		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs test/workspace.test.cjs",
-		"test:ai-assistance": "npm run compile:emit && node --test test/ai-assistance.test.cjs",
-		"bundle": "node ./scripts/bundle.js",
+		"test:ai-assistance": "npm run compile:emit && npm run build:directory && node --test test/ai-assistance.test.cjs",
+		"bundle": "npm run build:directory && node ./scripts/bundle.js",
 		"compile-bundle": "npm run compile:emit && npm run bundle",
 		"audit:runtime": "npm audit --omit=dev && npm audit --prefix client --omit=dev && npm audit --prefix server --omit=dev",
 		"package": "npm run audit:runtime && pwsh -NoProfile -File scripts/Test-Vsix.ps1",

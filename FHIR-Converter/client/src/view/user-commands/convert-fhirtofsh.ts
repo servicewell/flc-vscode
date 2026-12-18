@@ -25,10 +25,11 @@ import * as vscode from 'vscode';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
 import { examplePath, exampleRevision, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
 import { DataFshLink, SettingManager } from '../../core/settings/settings-manager';
+import { captureProject, checkProject, Project, touchesDestination } from '../../core/project-directory';
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
-type Generation = { key: string; revision: string | null; mapping: string };
+type Generation = { key: string; revision: string | null; mapping: string; project: Project };
 const generations = new Map<string, Generation>();
 const saves = new Map<string, Promise<boolean>>();
 let available: Promise<GoFsh | undefined>;
@@ -144,8 +145,8 @@ function outputKey(output: string) {
 	return output;
 }
 
-function reserve(output: string, mapping: string) {
-	const generation = { key: outputKey(output), revision: exampleRevision(output), mapping };
+function reserve(root: string, output: string, mapping: string) {
+	const generation = { project: captureProject(root), key: outputKey(output), revision: exampleRevision(output), mapping };
 	generations.set(generation.key, generation);
 	return generation;
 }
@@ -155,7 +156,7 @@ export function beginFhirTransformation(input: string): Generation | undefined {
 	try {
 		const { config, link, mapping } = mappingFor(input);
 		if (link && config.examples.autoGenerateOnTransform === true) {
-			return reserve(examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output), mapping);
+			return reserve(config.root, examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output), mapping);
 		}
 	} catch {
 		// Optional mapping errors are handled by generate and must not interrupt conversion.
@@ -185,13 +186,7 @@ function dirty(file: string) {
 	const key = outputKey(path.resolve(file));
 	const pending = vscode.workspace.textDocuments.filter(doc => doc.isDirty && doc.uri.scheme === 'file');
 	if (pending.some(doc => outputKey(path.resolve(doc.uri.fsPath)) === key)) return true;
-	if (!pending.length) return false;
-	// Follow links only for identity checks. An editor can use another name for the same file.
-	const current = statSync(file, { bigint: true, throwIfNoEntry: false });
-	return !!current && pending.some(doc => {
-		const other = statSync(doc.uri.fsPath, { bigint: true, throwIfNoEntry: false });
-		return other && current.dev === other.dev && current.ino === other.ino;
-	});
+	return pending.some(doc => touchesDestination(file, doc.uri.fsPath));
 }
 
 async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
@@ -207,7 +202,7 @@ async function generate(file: string, input: string, automatic: boolean, generat
 			return;
 		}
 		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
-		if (!automatic) generation = reserve(output, mapping);
+		if (!automatic) generation = reserve(config.root, output, mapping);
 		const key = outputKey(output);
 		if (!generation || generations.get(key) !== generation || generation.mapping !== mapping) return;
 		let detection = available;
@@ -235,11 +230,13 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		// A replacement already in progress outlives even a cancelled successor.
 		const saving = saves.get(key);
 		if (saving) await saving.catch(() => undefined);
+		checkProject(config.root, generation.project);
 		const json = await fs.readFile(file, 'utf8');
 		if (detection !== available && !await sameTool()) return;
 		if (generations.get(key) !== generation || !vscode.workspace.isTrusted || detection !== available) return;
 		const fsh = await generateExample(tool, json, link, async () => {
 			const current = await lookup();
+			checkProject(config.root, generation.project);
 			return sameInvocation(tool, current) && generations.get(key) === generation &&
 				vscode.workspace.isTrusted && mappingFor(input).mapping === generation.mapping;
 		});
@@ -249,7 +246,9 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		const stillCurrent = () => generations.get(key) === generation && vscode.workspace.isTrusted &&
 			detection === available && !dirty(file) && !dirty(output) && readFileSync(file, 'utf8') === json &&
 			mappingFor(input).mapping === generation.mapping;
-		const save = saveExample(config.root, output, fsh, generation.revision, stillCurrent);
+		checkProject(config.root, generation.project);
+		if (!stillCurrent()) return;
+		const save = saveExample(config.root, output, fsh, generation.revision, stillCurrent, generation.project);
 		saves.set(key, save);
 		try {
 			if (!await save) {

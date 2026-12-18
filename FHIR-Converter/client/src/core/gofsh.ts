@@ -1,7 +1,7 @@
 // Copyright Service Well AB. Licensed under Apache-2.0.
 import { execFile } from 'node:child_process';
 import { closeSync, fstatSync, linkSync, lstatSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { outputDirectory } from './project-directory';
+import { captureProject, outputDirectory } from './project-directory';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -135,12 +135,16 @@ export function exampleRevision(file: string): string | null {
 }
 
 export async function saveExample(root: string, file: string, content: string,
-	expected = exampleRevision(file), stillCurrent = () => true) {
+	expected = exampleRevision(file), stillCurrent = () => true, project = captureProject(root)) {
 	const target = examplePath(root, '', file);
-	const parent = outputDirectory(root, path.dirname(target));
+	const parent = await outputDirectory(root, path.dirname(target), project, () => {
+		if (!stillCurrent()) throw new Error('Example generation changed');
+	});
 	const pending = path.join(parent.directory, '.' + randomUUID() + '.tmp');
 	const destination = path.join(parent.directory, path.basename(target));
 	try {
+		if (!stillCurrent()) return false;
+		parent.check();
 		// Open exclusively. Verify both the parent and the opened file before writing any FSH.
 		const fd = openSync(pending, 'wx', 0o600);
 		let staged: import('node:fs').BigIntStats | undefined;

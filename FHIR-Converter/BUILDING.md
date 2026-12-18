@@ -35,3 +35,5 @@ An upstream contribution could expose a documented, versioned [extension API](ht
 From `FHIR-Converter`, run `npm run download-templates` to prepare the conversion fixtures, then run `npm test`. On a headless Linux machine, run the tests under Xvfb.
 
 Run `npm run test:ai-assistance` for the installer tests. The VSIX includes the Agent Skills and the [AI Assistance guide](AI-ASSISTANCE.md).
+
+Both the test and bundle builds compile `scripts/directory/FLC.Directory.csproj` with the .NET 10 SDK. The VSIX includes the helper DLL and runtime configuration for Windows and macOS. The helper creates one directory relative to the verified parent handle. It takes no resource data and has no package dependencies.

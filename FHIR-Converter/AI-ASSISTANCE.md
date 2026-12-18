@@ -20,7 +20,9 @@ The extension bundles six portable Agent Skills. They cover project setup, Liqui
 
 Keep the selected project open and trusted until installation finishes. If you remove the folder or revoke trust, FLC stops further changes and tries to restore any original it has just moved. Earlier changes can remain.
 
-Use a project whose directories you control. Linux creates nested output directories relative to open parent descriptors and requires procfs. On Windows and macOS, FLC checks every ancestor before and after creating a directory. A separate process can still redirect a path between a check and the filesystem operation. Avoid installing Skills or generating FSH while another process can move or relink project directories.
+FLC records the resolved project folder and its filesystem identity before planning an install or reserving an example. If the project changes, review the new folder and start again. Save or close dirty editors first, including those opened through linked folders.
+
+FLC creates each output, staging and Skill directory relative to a verified open parent. Linux requires procfs. On Windows and macOS the bundled directory helper uses the same .NET 10 runtime as the CLI. If the parent cannot be verified or the helper cannot run, creation stops. These protections apply to directory creation. File links, replacements and cleanup can still race with other writers, particularly on hosts without descriptor-relative file paths. Use a project whose folders you control and keep them stable while writing.
 
 If a document changes during installation, review the conflict before retrying. When another save prevents restoration, the error shows the path to the displaced file under `.flc-stage-*/previous`. Compare both versions and keep the edits you need. Writing documents and Skills requires a filesystem that supports hard links. FLC creates Skill directories exclusively and installs the entry point last. If another writer claims a name, installation stops. Check the destination and the listed original before retrying. A partial directory can remain.
 

@@ -28,22 +28,54 @@ import * as unusedSegmentsDiagnostic from '../common/diagnostic/used-segments-di
 import { showDifferentialView } from '../common/editor/show-differential-view';
 import { showResultEditor } from '../common/editor/show-result-editor';
 import * as interaction from '../common/file-dialog/file-dialog-interaction';
+import { logChannel } from '../../extension';
+import * as path from 'path';
+import * as fs from 'fs';
+import { beginFhirTransformation, finishFhirTransformation, onFhirResult } from './convert-fhirtofsh';
 
-export async function convertCommand(skipValidation: boolean = false) {
+// Only replace the output we displayed. Other tabs can share the result column.
+let lastOutput: { result: string; original?: string } | undefined;
+
+async function closePreviousOutput() {
+	const previous = lastOutput;
+	lastOutput = undefined;
+	if (!previous) {
+		return;
+	}
+	const group = vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Three);
+	const tab = group?.tabs.find(({ input, isDirty, isPinned }) => {
+		if (isDirty || isPinned) {
+			return false;
+		}
+		if (previous.original) {
+			return input instanceof vscode.TabInputTextDiff
+				&& input.original.toString() === previous.original && input.modified.toString() === previous.result;
+		}
+		return input instanceof vscode.TabInputText && input.uri.toString() === previous.result;
+	});
+	if (tab) {
+		await vscode.window.tabGroups.close(tab, true);
+	}
+}
+
+export async function convertCommand(syntaxValidation: boolean, profileValidation: boolean,
+	request?: { dataFile: string | undefined; startConverter: () => Promise<void> }) {
 	// Add conversion bar
 	const conversionBar: vscode.StatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
 	conversionBar.text = '$(sync~spin) Converting...';
 	conversionBar.show();
 
+	let generation: ReturnType<typeof beginFhirTransformation>;
 	try {
+		const dataFile = request ? request.dataFile : globals.settingManager.getWorkspaceState(stateConstants.DataKey);
+		generation = beginFhirTransformation(dataFile);
+		if (request) await request.startConverter();
+
 		// Check whether there is any template not saved and ask if users want to save it
 		const unsavedTemplates: vscode.TextDocument[] = interaction.getUnsavedFiles(engineConstants.TemplateFileExt);
 		if (unsavedTemplates.length > 0) {
 			await interaction.askSaveFiles(unsavedTemplates, localize('message.saveTemplatesBeforeRefresh'), localize('message.save'), localize('message.ignore'));
 		}
-
-		// Get the data file
-		const dataFile = globals.settingManager.getWorkspaceState(stateConstants.DataKey);
 
 		// Check whether data file is dirty and not saved and ask if users want to save it
 		const doc = interaction.isDirtyFile(dataFile);
@@ -55,11 +87,11 @@ export async function convertCommand(skipValidation: boolean = false) {
 		const converter = ConverterEngineFactory.getInstance().createConverter();
 
 		// Execute the conversion process
-		const result = await converter.convert(dataFile, skipValidation);
+		const result = await converter.convert(dataFile, syntaxValidation, profileValidation);
 
 		// Add trace info to the template
 		const enableUnusedSegmentsDiagnostic = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableUnusedSegmentsDiagnosticKey);
-		if (enableUnusedSegmentsDiagnostic) {
+		if (enableUnusedSegmentsDiagnostic && result.traceInfo) {
 			const traceInfo = result.traceInfo;
 			unusedSegmentsDiagnostic.updateDiagnostics(vscode.Uri.file(dataFile), traceInfo['UnusedSegments']);
 		} else {
@@ -77,27 +109,31 @@ export async function convertCommand(skipValidation: boolean = false) {
 			viewColumn: vscode.ViewColumn.Two,
 		});
 		
-		// Obtain the enableDiffView option from the settings.
-		const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
-		if (!enableDiff) {
-			await showResultEditor(vscode.Uri.file(result.resultFile));
-		} else {
-			// Get the history
-			const history = converter.getHistory(result.resultFile);
-			if (history.length === 1) {
-				// Show result in the editor
-				await showResultEditor(vscode.Uri.file(history[0]));
-			} else if (history.length > 1) {
-				// Show result with the differential view
-				await showDifferentialView(vscode.Uri.file(history[1]), vscode.Uri.file(history[0]));
+		await closePreviousOutput();
+		if (fs.existsSync(result.resultFile)) {
+			const enableDiff = globals.settingManager.getWorkspaceConfiguration(configurationConstants.enableDiffViewKey);
+			const history = enableDiff ? converter.getHistory(result.resultFile) : [];
+			const current = vscode.Uri.file(result.resultFile);
+			if (history.length > 1 && path.normalize(history[0]) === path.normalize(result.resultFile)) {
+				const original = vscode.Uri.file(history[1]);
+				await showDifferentialView(original, current);
+				lastOutput = { result: current.toString(), original: original.toString() };
+			} else {
+				await showResultEditor(current);
+				lastOutput = { result: current.toString() };
 			}
 		}
-		await vscode.commands.executeCommand('workbench.action.closeOtherEditors');
 
-		if (result.validationErrorMessage) { 
-			vscode.window.showWarningMessage(localize('message.outputValidationErrorFromEngine') + ' ' + result.validationErrorMessage);			
+		if (result.validationErrorMessage) {
+			// Validation details can contain resource values. Keep them out of the Output log.
+			const message = localize('message.outputValidationErrorFromEngine');
+			logChannel.appendLine(message);
+			vscode.window.showWarningMessage(message + ' ' + result.validationErrorMessage);
+		} else if (fs.existsSync(result.resultFile)) {
+			await onFhirResult(dataFile, result.resultFile, generation);
 		}
 	} finally {
+		finishFhirTransformation(generation);
 		// hide the conversion bar
 		conversionBar.hide();
 	}

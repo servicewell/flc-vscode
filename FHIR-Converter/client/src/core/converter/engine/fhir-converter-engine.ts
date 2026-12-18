@@ -20,6 +20,7 @@
 import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { tmpdir } from 'node:os';
 import localize from '../../../i18n/localize';
 import * as engineConstants from '../../common/constants/engine';
 import { ConversionError } from '../../common/errors/conversion-error';
@@ -28,22 +29,40 @@ import * as fileUtils from '../../common/utils/file-utils';
 import * as stringUtils from '../../common/utils/string-utils';
 import { IConverterEngine } from './converter-engine';
 
+// Match the pinned CLI's ParseSerializationFormat before constructing a filename.
+function serializationFormat(value: unknown): 'json' | 'xml' {
+	if (value == null) return engineConstants.DefaultResultType;
+	if (typeof value === 'string') {
+		switch (value.trim().toLowerCase()) {
+			case '': case 'js': case 'default': case 'json': return 'json';
+			case 'xml': return 'xml';
+		}
+	}
+	throw new ConversionError('Unsupported serializationType in metadata.json. Use json or xml.');
+}
+
+function postprocessFailure(status: number, message: string) {
+	// The CLI returns the Engine error code. Unix processes expose only the low byte.
+	return /^PostProcess failed:/.test(message) && [1401, 1402, 1403, 1404, 1405]
+		.some(code => status === code || status === (code & 255));
+}
+
 export class FhirConverterEngine implements IConverterEngine {
-	private _engineExecCmd: string;
 	private _templateFolder: string;
 	private _rootTemplate: string;
 	private _engineFolder: string;
 	private _resultFolder: string;
+	private _fhirCacheFolder: string;
 
-	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, engineFolder: string, engineExecCmd: string = engineConstants.DefaultEngineExecCmd) {
+	constructor(templateFolder: string, rootTemplate: string, resultFolder: string, fhirCacheFolder: string, engineFolder: string) {
 		this._templateFolder = templateFolder;
 		this._rootTemplate = rootTemplate;
 		this._resultFolder = resultFolder;
+		this._fhirCacheFolder = fhirCacheFolder;
 		this._engineFolder = engineFolder;
-		this._engineExecCmd = engineExecCmd;
 	}
 
-	process(dataFile: string, skipValidation: boolean) {
+	process(dataFile: string, syntaxValidation: boolean, profileValidation: boolean) {
 		// Check that data file is available 
 		if (!dataFile) {
 			throw new ConversionError(localize('message.needSelectData'));
@@ -56,51 +75,73 @@ export class FhirConverterEngine implements IConverterEngine {
 		
 		// Call the engine
 		const timestamp = new Date().getTime().toString();
-		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp));
-		const defaultResultFile = path.join(this._resultFolder, engineConstants.DefaultResultFile);
+		const metadataPath = path.join(this._templateFolder, 'metadata.json');
+		if (!fs.existsSync(metadataPath)) {
+			throw new ConversionError(engineConstants.MissingMetadataMessage);
+		}
+		const resultType = serializationFormat(fileUtils.readJsonFromFile(metadataPath).serializationType);
+		const resultFile = path.join(this._resultFolder, stringUtils.getResultFileName(dataFile, this._rootTemplate, timestamp, resultType));
 		const rootTemplate = stringUtils.getRelativePathWithoutExt(this._templateFolder, this._rootTemplate);
-		const paramList = [' convert', 
-			'-d', stringUtils.addQuotes(this._templateFolder), 
-			'-r',  stringUtils.addQuotes(rootTemplate), 
-			'-n', stringUtils.addQuotes(dataFile), 
-			'-f', stringUtils.addQuotes(defaultResultFile), 
-			'-t'];
-			
-		if (skipValidation) {
-			paramList.push('-a'); // Add the AllowOutputValidationErrors flag
+		const paramList = [
+			engineConstants.DefaultEngineAssembly,
+			'convert',
+			'-d', this._templateFolder,
+			'-r', rootTemplate,
+			'-n', dataFile,
+			'-s', resultType,
+			'-t',
+		];
+		
+		if (profileValidation) {
+			paramList.push('-u', 'true');
+			if (this._fhirCacheFolder) {
+				paramList.push('-k', this._fhirCacheFolder);
+			}
+		}
+		if (!syntaxValidation) {
+			paramList.push('-a', 'true'); // Add the AllowOutputValidationErrors flag
 		}
 		
-		const cmd =  this._engineExecCmd + paramList.join(' ');
+		// The CLI deletes its response path before processing, even on failure.
+		const dir = fs.mkdtempSync(path.join(tmpdir(), 'flc-response-'));
+		const response = path.join(dir, 'response.json');
+		let resultMsg;
 		try {
-			cp.execSync(cmd, {
-				cwd: this._engineFolder
-			});
-		} catch (err) {
-			throw new ConversionError(err.toString());
+			try {
+				cp.execFileSync(engineConstants.DefaultEngineExecutable, [...paramList, '-f', response], {
+					cwd: this._engineFolder,
+					// Capture CLI diagnostics without mirroring resource values to the host log.
+					stdio: 'pipe',
+				});
+			} catch (err) {
+				const message = err.stderr?.toString() || err.message;
+				if (postprocessFailure(err.status, message)) {
+					return { resultFile, traceInfo: undefined, validationErrorMessage: message };
+				}
+				throw new ConversionError(message);
+			}
+			if (!fs.existsSync(response)) throw new ConversionError(localize('message.noResponseFromEngine'));
+			resultMsg = JSON.parse(fs.readFileSync(response, 'utf8'));
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
 		}
-		if (fs.existsSync(defaultResultFile)) {
-			const resultMsg = JSON.parse(fs.readFileSync(defaultResultFile).toString());
-			if (engineUtils.checkConversionHasValidationError(resultMsg)) {
-				// Validation error
-				const unescapedRawOutput = resultMsg.RawOutput
-												.replace(/\\"/g, '"')   // Unescape quotes (\" → ")
-												.replace(/\\r\\n/g, "\n") // Normalize Windows-style newlines
-												.replace(/\\n/g, "\n")  // Normalize Unix-style newlines
-												.replace(/\\t/g, "\t"); // Unescape tabs if needed
-				fileUtils.writeInvalidJsonToFile(resultFile, unescapedRawOutput); 
-				return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo, validationErrorMessage: resultMsg.ErrorMessage };
-			}
-			
-			if (!engineUtils.checkConversionSuccess(resultMsg)) {
-				// Fail:
-				throw new ConversionError(localize('message.noResponseFromEngine'));
-			}
-			
-			// Success:
-			fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
-			return { resultFile: resultFile, traceInfo: resultMsg.TraceInfo };
-		} else {
+
+		if (engineUtils.checkConversionHasValidationError(resultMsg)) {
+			// Parsing the envelope already decoded the raw rendering.
+			if (typeof resultMsg.RawOutput === 'string') fileUtils.writeOutputToFile(resultFile, resultMsg.RawOutput);
+			return { resultFile, traceInfo: resultMsg.TraceInfo, validationErrorMessage: resultMsg.ErrorMessage };
+		}
+		if (!engineUtils.checkConversionSuccess(resultMsg)) {
 			throw new ConversionError(localize('message.noResponseFromEngine'));
 		}
+		if (resultMsg.RawOutput) {
+			fileUtils.writeOutputToFile(resultFile, resultMsg.RawOutput);
+		} else if (resultType === 'xml' && resultMsg.FhirResource?.format === 'xml' &&
+			typeof resultMsg.FhirResource.resource === 'string') {
+			fileUtils.writeOutputToFile(resultFile, resultMsg.FhirResource.resource);
+		} else {
+			fileUtils.writeJsonToFile(resultFile, resultMsg.FhirResource);
+		}
+		return { resultFile, traceInfo: resultMsg.TraceInfo };
 	}
 }

@@ -2,11 +2,11 @@
 	"name": "vscode-fhir-liquid-converter-server",
 	"publisher": "servicewell",
 	"description": "Language server for FHIR Liquid Converter",
-	"version": "1.2.0",
-	"license": "MIT",
+	"version": "1.5.0",
+	"license": "Apache-2.0",
 	"engines": {
-		"vscode": "^1.81.0",
-		"node": ">=20.0.0",
+		"vscode": "^1.106.3",
+		"node": ">=22.0.0",
 		"npm": ">=10.0.0"
 	},
 	"repository": {
@@ -14,8 +14,7 @@
 		"url": "https://servicewell.visualstudio.com/swts/_git/vscode-fhir-liquid-converter"
 	},
 	"dependencies": {
-		"@types/glob": "7.1.1",
-		"glob": "7.1.4",
+		"glob": "15.0.5",
 		"vscode-languageserver": "6.1.1",
 		"vscode-languageserver-protocol": "3.15.3",
 		"vscode-languageserver-textdocument": "1.0.1"

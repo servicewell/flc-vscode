@@ -1,9 +1,8 @@
 const esbuild = require('esbuild');
-const fs = require('fs');
-const path = require('path');
 
 const shared = {
 	bundle: true,
+	metafile: true,
 	platform: 'node',
 	format: 'cjs',
 	target: 'node20',
@@ -13,22 +12,21 @@ const shared = {
 };
 
 async function build() {
-	await esbuild.build({
+	const client = await esbuild.build({
 		...shared,
 		entryPoints: ['client/src/extension.ts'],
-		outfile: 'dist/extension.js',
+		// The package's UMD entry hides require() calls from esbuild. Bundle its ESM entry.
+		alias: { 'jsonc-parser': './client/node_modules/jsonc-parser/lib/esm/main.js' },
+		outfile: 'client/out/extension.bundle.js',
 	});
 
-	await esbuild.build({
+	const server = await esbuild.build({
 		...shared,
 		entryPoints: ['server/src/server.ts'],
-		outfile: 'dist/server.js',
+		outfile: 'server/out/server.bundle.js',
 	});
 
-	// Ensure sql.js WASM is available at runtime for goFSH/JSON->FSH flow
-	const wasmSrc = path.resolve(__dirname, '../client/node_modules/sql.js/dist/sql-wasm.wasm');
-	const wasmDst = path.resolve(__dirname, '../dist/sql-wasm.wasm');
-	fs.copyFileSync(wasmSrc, wasmDst);
+	require('./verify-license-notices')(client.metafile, server.metafile);
 }
 
 build().catch((err) => {

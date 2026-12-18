@@ -26,16 +26,13 @@ import * as vscode from 'vscode';
 export class SettingManager {
 	private _context: vscode.ExtensionContext;
 	private _workspaceSection: string;
-	private _configSettings?: ConfigSettings;
 
 	constructor(context: vscode.ExtensionContext, workspaceSection: string) {
-		this._context = context
+		this._context = context;
 		this._workspaceSection = workspaceSection;
-		const workspaceFolders = vscode.workspace.workspaceFolders;
-		if (!workspaceFolders || workspaceFolders.length === 0)
-			return;
+	}
 
-		const rootPath = workspaceFolders[0].uri.fsPath;
+	public static readConfig(rootPath: string): ConfigSettings | undefined {
 		const configFilePath = path.join(rootPath, "flc-config.yaml");
 		if (!fs.existsSync(configFilePath)) {
 			return;
@@ -48,19 +45,14 @@ export class SettingManager {
 				vscode.window.showWarningMessage("FHIR Liquid Converter: flc-config.yaml could not be parsed; using defaults.");
 				return;
 			}
-			this._configSettings = obj as ConfigSettings;
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			vscode.window.showWarningMessage(`FHIR Liquid Converter: failed to read flc-config.yaml (${message}); using defaults.`);
+			return obj as ConfigSettings;
+		} catch {
+			vscode.window.showWarningMessage('FHIR Liquid Converter: failed to read flc-config.yaml. Using defaults.');
 		}
 	}
 
 	public get context() {
 		return this._context;
-	}
-
-	public get configSettings(): ConfigSettings | undefined {
-		return this._configSettings;
 	}
 
 	public getWorkspaceState(key: string): any {

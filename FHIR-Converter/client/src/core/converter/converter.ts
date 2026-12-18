@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as engineConstants from '../common/constants/engine';
-import * as fileUtils from '../common/utils/file-utils';
+import * as path from 'path';
 import * as stringUtils from '../common/utils/string-utils';
 import { IConverterEngine } from './engine/converter-engine';
 
@@ -32,17 +32,23 @@ export class Converter {
 		this._resultFolder = resultFolder;
 	}
 
-	async convert(dataFile: string, skipValidation: boolean = false) {
-		const result = this._engine.process(dataFile, skipValidation);
+	async convert(dataFile: string, syntaxValidation: boolean, profileValidation: boolean) {
+		const result = this._engine.process(dataFile, syntaxValidation, profileValidation);
 		await this.clearHistory(result.resultFile);		
 		return result;
 	}
 
 	getHistory(filePath: string) {
-		const resultName = stringUtils.getFileNameWithoutTwoExt(filePath);
-		const files: string[] = fileUtils.getAllPaths(this._resultFolder, `/**/${resultName}.*.json`);
-		const sortedFiles = stringUtils.getDescendingSortString(files);
-		return sortedFiles;
+		const extension = path.extname(filePath) || '.json';
+		if (extension !== '.json' && extension !== '.xml') return [];
+		const prefix = stringUtils.getFileNameWithoutTwoExt(filePath) + '.';
+		// Generated results are direct children. Treat brackets and other glob characters literally.
+		return fs.readdirSync(this._resultFolder, { withFileTypes: true })
+			.filter(({ name }) => name.startsWith(prefix) && name.endsWith(extension) &&
+				/^\d+$/.test(name.slice(prefix.length, -extension.length)))
+			.filter(entry => entry.isFile())
+			.map(entry => path.join(this._resultFolder, entry.name).split(path.sep).join('/'))
+			.sort((a, b) => Number(stringUtils.getTimestampFromFilename(b)) - Number(stringUtils.getTimestampFromFilename(a)));
 	}
 
 	async clearHistory(filePath: string, maxNum = engineConstants.MaxHistoryFilesNum, remainNum = engineConstants.RemainHistoryFilesNum) {

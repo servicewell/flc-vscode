@@ -27,9 +27,9 @@ export function getSnippetTemplateName(dirname: string, basename: string): strin
 }
 
 export function getAllTemplatePaths(directory: string): string[] {
-	const searchPattern = directory + `/**/*${constants.EngineTemplateFileExt}`;
-	const files: string[] = glob.sync(searchPattern, {}).map(uri => path.relative(directory, uri).replace(/\\/g, '/'));
-	return files;
+	if (!directory) return [];
+	return glob.sync(`**/*${constants.EngineTemplateFileExt}`, { cwd: directory, nodir: true })
+		.map(uri => uri.replace(/\\/g, '/'));
 }
 
 // Handle the file protocol difference between different platforms (add 'file:///' before path), 

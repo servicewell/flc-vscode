@@ -1,138 +1,43 @@
-> ### ⚠️ **General Notice**  
-> This is a **Service Well AB maintained fork** of the [original Microsoft FHIR Converter VS Code Extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools).  
-> All modifications in this repository are made by **Service Well AB** and are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).  
-> This fork includes additional functionality and tools that may not be compatible with the upstream version.  
-> For questions, contributions, or support, please contact us via GitHub or reach out directly to Service Well AB.
+# FLC for VS Code
 
-<br/>
+**FLC — Open Source Data Transformation Engine**
 
-> ### 📄 **Licensing Notice**  
-> This repository contains:
-> - Original Microsoft code under the MIT License ([LICENSE-MICROSOFT](./LICENSE-MICROSOFT))  
-> - Service Well AB modifications licensed under Apache 2.0 ([LICENSE](./LICENSE)) 
+*Develop with AI. Execute anywhere.* An Open Source initiative by Service Well.
 
-<br/>
+Develop and test Liquid transformations for HL7v2, C-CDA, XML and JSON. FLC for VS Code includes [FLC Engine](https://github.com/servicewell/flc-engine) and supports standalone workspaces and FHIR Implementation Guides.
 
-# Getting Started
+Service Well AB maintains this fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter).
 
-## Start Converting
+## Getting Started
 
-**Folder structure in FHIR IG:**
+1. Install desktop VS Code 1.106.3 or later and the **.NET 10 runtime** (Microsoft.NETCore.App 10.0.16 or a later 10.0 patch) on the machine that runs the extension. Check `dotnet --list-runtimes` there. VS Code supplies the Node.js 22+ extension host.
+2. Install **FLC for VS Code**. If you have a VSIX, use **Extensions: Install from VSIX…** in the Command Palette.
+3. Run **FLC: Create or Configure Workspace**. Choose **Transformation workspace** for a standalone project, then select your template folder (including `metadata.json`), data folder and a new workspace file. For a FHIR Implementation Guide (IG), choose **FHIR IG folder** or **FHIR IG workspace file** and select the IG root in a trusted workspace.
+4. In Explorer, right-click a `.liquid` file and choose **FLC: Select as template**. Right-click a synthetic input and choose **FLC: Select as data**. Run **FLC: Convert → Default** or press `Ctrl+R`. Look for the result in `flc-generated/`.
 
-```
-project-ig-root/
-├── flc-generated/
-├── input/
-│   ├── fsh/
-│   └── flc/
-│       ├── Templates/
-│       │   └── metadata.json
-│       └── SampleData/
-└── flc-config.yaml
-```
+FLC bundles the converter CLI and Engine, Liquid language support and local FHIR R4 profile validation. You can run the steps above without a separate FLC installation, FSH tooling or an AI assistant. On Linux, avoid a literal dollar sign in workspace paths.
 
-To run the converter, first make sure the folder structure is as above.
+For an IG, put templates and their `metadata.json` in `input/flc/templates/` and sample data in `input/flc/sampledata/`. Keep the IG root first in a saved workspace. You can also open a folder directly without adding recommendations. Use **With profile validation** to check FHIR R4 profiles in your local package cache. See the [extension guide](FHIR-Converter/README.md) for batch conversion and settings.
 
+## Optional Companion Tools
 
-### 1. Select ExamplePatient.json as Data
-- Right click on **ExamplePatient.json** and select as the data file.
+| Goal | What to use |
+| --- | --- |
+| Author FSH or convert manually between FHIR JSON and FSH | For IG development, we recommend HL7’s [FSH Language Support](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh) (`FHIR-Shorthand.vscode-fsh`). Its context menu provides **FHIR to FSH** and **FSH to FHIR JSON**. |
+| Write mapped IG examples after a transformation | FLC can invoke a separately installed GoFSH CLI in a trusted workspace. Read the security note below before enabling this. |
+| Give a coding assistant project guidance | Six **Agent Skills** are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
+| Run transformations from an MCP client | [FLC MCP](https://github.com/servicewell/flc-mcp) is a separate, optional local server. Follow its setup guide and configure your client explicitly. |
 
----
+IG setup adds a [native VS Code recommendation](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_workspace-recommended-extensions) to `.vscode/extensions.json` for a folder or `extensions.recommendations` in the selected `.code-workspace` file. Open Extensions and search for `@recommended` to decide what to install. FLC respects existing recommendations and opt-outs. Generic workspace creation adds no FHIR recommendation. FLC never installs companion extensions or executables automatically.
 
-### 2. Select ExamplePatient.liquid as Template
-- Right click on **ExamplePatient.liquid** and select as the template.
+**GoFSH security note.** On 16 December 2026, a separate npm production audit of GoFSH 2.6.1 reported seven affected packages, including high-severity findings in `tar` and `fhir-package-loader`. We do not recommend installing this version. GoFSH can contact package servers and process downloaded archives. Review the [archive extraction advisory](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4), the audit of your chosen installation and your package sources. Leave automation disabled unless you have an approved CLI. Use synthetic data.
 
----
+See [IG example generation](FHIR-Converter/README.md#generate-examples-for-an-ig) for the mappings, trust requirements and executable path. The [AI Assistance guide](FHIR-Converter/AI-ASSISTANCE.md) explains how to preview and install the Skills.
 
-### 3. Run the Converter
-- Execute the conversion process.
-- Right click on **ExamplePatient.liquid** again and click Convert Data
+## Development
 
----
+See [Build and package the VSIX](FHIR-Converter/BUILDING.md) to build the extension from source. Use the [issue tracker](https://github.com/servicewell/flc-vscode/issues) to report bugs or discuss changes.
 
-### 4. View the Result
-- You should now have three windows open:
-  - **Source data**
-  - **Liquid template**
-  - **Converted result**
+## Licenses
 
-# Debugging
-Read [Developer Guide - Getting Started for Extension Developers](DEVELOPER_GUIDE_DEBUGGING.md) to setup a developer debugging environment
-
-
-# FHIR Converter VS Code extension
-
-[![Build Status](https://microsofthealth.visualstudio.com/Health/_apis/build/status/Resolute/Converter/Dev-CI-SecurityAssessment-VSCode-Tools?branchName=main)](https://microsofthealth.visualstudio.com/Health/_build/latest?definitionId=531&branchName=main)
-
-FHIR Converter VS Code Extension accompanies the following Microsoft FHIR managed services:
-1. [FHIR Service in Azure Health Data Services](https://docs.microsoft.com/en-us/azure/healthcare-apis/fhir/): A new managed FHIR offering in Azure that lets you put other healthcare data (like DICOM® images) in the same workspace.
-2. [Azure API for FHIR](https://azure.microsoft.com/services/azure-api-for-fhir/): A managed PaaS offering in Azure that enables rapid exchange of data through Fast Healthcare Interoperability Resources (FHIR®) APIs.
-
-FHIR Converted VS Code Extension also accompanies the following Microsoft open-source projects:
-1. [FHIR Server for Azure](https://github.com/microsoft/fhir-server): An open-source implementation of the [HL7 FHIR](https://www.hl7.org/fhir/) specification designed for the Microsoft cloud.
-2. [FHIR Converter OSS](https://github.com/microsoft/FHIR-Converter): An open-source project that enables conversion of health data from legacy format to FHIR.
-
-These products have the capability to convert HL7v2, C-CDA, XML and JSON data to FHIR bundles using [Liquid](https://shopify.github.io/liquid/) templates. Microsoft publishes ready-to-use Liquid templates for HL7v2 and C-CDA to FHIR conversion, as well as sample templates for JSON to FHIR conversion. JSON messages do not have a standardized message type structure like HL7v2 or C-CDA do, so we provide you with sample JSON messages and the corresponding liquid templates for you to easily modify per your own JSON.
-
-This extension provides an interactive editing and verification experience to create new templates and customize the default templates to meet specific needs. Currently, this extension is available on Windows and macOS system.
-
-## Getting started
-
-Before using the extension, you need to confirm whether the [.Net Core 3.1](https://dotnet.microsoft.com/download/dotnet/3.1) is installed in your machine. If not, you should download it first.
-
-After you have installed the extension, follow these steps to edit the templates:
-1. Login to your ACR if needed.
-2. Get starting templates and put those in a folder. You can also use the sample templates published by Microsoft by following the instructions below.
-3. Get sample data for testing. You can use the sample data provided by Microsoft by following the instructions.
-4. Create a new converter workspace by pressing CTRL+W. You will select the root template folder and the data folder during the process.
-5. Select template file and test data file using the context menu.
-6. Convert data by pressing CTRL+R or by the command in the context menu. After converting, the extension should open a 3-pane view including data, template and converted FHIR bundle in the panes.
-7. Edit template and/or data files and save them. Press CTRL+R to refresh the output. The output pane should get refreshed and highlight the changes in the output.
-8. Save and push the changed templates to your Azure Container Registry in order to use it in $convert-data API in the FHIR Server.
-
-See relevant service documentation for using the templates in data conversion process:
-
-1. [$convert-data](https://docs.microsoft.com/en-us/azure/healthcare-apis/convert-data) operation in Azure API for FHIR.
-1. [$convert-data](https://github.com/microsoft/fhir-server/blob/master/docs/ConvertDataOperation.md) operation in FHIR Server for Azure.
-1. [FHIR Converter command line tool](https://github.com/microsoft/FHIR-Converter#command-line-tool) in FHIR Converter OSS project.
-
-## How to guide
-
-### 1. Convert messages into FHIR bundles
-
-In a converter workspace, template files and data files are shown in the explorer view. To start template editing, select a template file and a data file.
-
-To select a file as the root template file, right click on the file having extension `.liquid` in the explorer view and select the menu item `FHIR Converter: Select as template (*.liquid)`. Similarly, to select a data file, right click on the data file having extension `.hl7`, `.ccda`, `.json` or `.xml` and select the menu item `FHIR Converter: Select as data file (*.[hl7|ccda|json|xml])`.
-
-Both template file and data file are necessary, and you can view the selected files in the status bar before converting Data. If one of them is missing, you will be prompted to select the missing one. If both template file and data file are selected, you can convert data by selecting the context menu item `FHIR Converter: Convert data` or using the keyboard shortcut (`Ctrl + R`), and the result will be shown in results pane.
-
-After converting data, the data segments not used in the FHIR results will be underlined in the data pane. If you don't need this feature, you can deselect the option called `Enable Unused Segments Diagnostic` in `Preferences > Settings > Workspace > Extensions > FHIR Converter` or add a setting `"vscode-fhir-liquid-converter.enableUnusedSegmentsDiagnostic": false` in the workspace setting file.
-
-![conversion](assets/conversion.gif)
-
-### 7. Modify the selected data and templates
-
-After modifying the template files or the data files, you can convert data by selecting the context menu item `FHIR Converter: Convert data` or pressing the keyboard shortcut (`Ctrl + R`). A differential view for the conversion result will be shown in the result tab highlighting the differences from the last run. You can jump to the previous or the next changes using the icons in the upper right corner. Differential view is turned on by default, and if you don't need this feature, you can deselect the option called `Enable Diff View` in `Preferences > Settings > Workspace > Extensions > FHIR Converter` or add a setting `"vscode-fhir-liquid-converter.enableDiffView": false` in the workspace setting file.
-
-After modifying the templates or data, remember to save the template files or data because the templates and data on the file system are used during the conversion process. If there are some unsaved templates or data, the user will be prompted to save these unsaved templates or data.
-
-![editing](assets/editing.gif)
-
-If you want to jump into the snippet templates to make some modification, you can select the context menu item `Go to Definition (F12)`  or press the keyboard shortcut `Ctrl + Click (Windows) / ⌘ + Click (macOS)` when hovering over the snippet templates. If you just hover over the snippet templates and press `Ctrl / ⌘`, a quick content preview of snippet templates will be shown for you.
-
-Currently, the following features for snippet templates editing are supported:
-
-- Jumping into the snippet templates
-- Quick content preview of snippet templates
-- Checking if snippet templates exist
-- Auto completion of snippet templates
-
-![snippet-templates-editing](assets/snippet-templates-editing.gif) 
-
-## Contributing
-
-
-## License
-
-[MIT](LICENSE-MICROSOFT)  
-[APACHE 2.0](LICENSE)
+Service Well AB modifications are licensed under [Apache-2.0](LICENSE). The original Microsoft code is licensed under [MIT](LICENSE-MICROSOFT). The [third-party notices](FHIR-Converter/THIRD-PARTY-NOTICES.txt) document the licenses and attributions for the dependencies redistributed in the VSIX.

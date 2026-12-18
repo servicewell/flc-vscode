@@ -25,6 +25,7 @@ import {
 	ServerOptions,
 	TransportKind
 } from 'vscode-languageclient';
+import { ConfigurationSection, TemplateFolderKey, resolveTemplateFolder } from '../common/constants/workspace-configuration';
 import * as engineConstants from '../common/constants/engine';
 
 export function createLanguageClient(context: vscode.ExtensionContext) {
@@ -44,9 +45,23 @@ export function createLanguageClient(context: vscode.ExtensionContext) {
 	);
 }
 
-function getClientOptions(templateFileExt: string) {
+function getClientOptions(templateFileExt: string): LanguageClientOptions {
 	return {
-		// Register the server for documents with the target file extention
+		synchronize: { configurationSection: ConfigurationSection },
+		middleware: {
+			workspace: {
+				async configuration(params, token, next) {
+					const settings = await next(params, token);
+					if (!Array.isArray(settings)) return settings;
+					const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+					const configured = vscode.workspace.getConfiguration(ConfigurationSection).get<string>(TemplateFolderKey);
+					return settings.map((section, index) => params.items[index].section === ConfigurationSection
+						? { ...section, templateFolder: resolveTemplateFolder(root, configured) || '' }
+						: section);
+				},
+			},
+		},
+		// Register the server for documents with the target file extension
 		documentSelector: [{ scheme: 'file', pattern: `**/*${templateFileExt}` }],
 	};
 }
@@ -54,7 +69,7 @@ function getClientOptions(templateFileExt: string) {
 function getServerOptions(context: vscode.ExtensionContext) {
 	// The server is implemented in node
 	const serverModule = context.asAbsolutePath(
-		path.join('dist', 'server.js')
+		path.join('server', 'out', 'server.bundle.js')
 	);
 	// The debug options for the server
 	// --inspect=6009: runs the server in Node's Inspector mode so VS Code can attach to the server for debugging

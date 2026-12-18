@@ -1,15 +1,15 @@
 {
 	"name": "vscode-fhir-liquid-converter",
 	"publisher": "servicewell",
-	"displayName": "FHIR Liquid Converter",
+	"displayName": "FLC for VS Code",
 	"description": "Enables the conversion of legacy formatted health data to FHIR, expanding the use cases for health data and enabling interoperability.",
-	"version": "1.3.2",
+	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
-	"homepage": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter",
+	"homepage": "https://github.com/servicewell/flc-vscode",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/servicewell/VScode-Extension-FHIR-Liquid-Converter"
+		"url": "https://github.com/servicewell/flc-vscode"
 	},
 	"icon": "assets/servicewell_logo_small.png",
 	"galleryBanner": {
@@ -36,48 +36,105 @@
 	],
 	"activationEvents": [
 		"onCommand:vscode-fhir-liquid-converter.convert",
+		"onCommand:vscode-fhir-liquid-converter.convertWithProfileValidation",
+		"onCommand:vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
 		"onCommand:vscode-fhir-liquid-converter.convertWithoutValidation",
 		"onCommand:vscode-fhir-liquid-converter.batchConvert",
 		"onCommand:vscode-fhir-liquid-converter.selectTemplate",
 		"onCommand:vscode-fhir-liquid-converter.selectData",
-		"workspaceContains:**/*.liquid"
+		"workspaceContains:**/*.liquid",
+		"workspaceContains:flc-config.yaml"
 	],
-	"main": "./dist/extension.js",
+	"main": "./client/out/extension.bundle.js",
 	"capabilities": {
 		"untrustedWorkspaces": {
-			"supported": true
+			"supported": "limited",
+			"description": "In Restricted Mode, conversions use only the bundled Engine.",
+			"restrictedConfigurations": [
+				"vscode-fhir-liquid-converter.engineFolderPath"
+			]
 		},
 		"virtualWorkspaces": false
 	},
 	"contributes": {
+		"views": {
+			"explorer": [
+				{
+					"id": "vscode-fhir-liquid-converter.aiAssistance",
+					"name": "AI Assistance"
+				}
+			]
+		},
 		"commands": [
 			{
+				"command": "vscode-fhir-liquid-converter.createConverterWorkspace",
+				"title": "FLC: Create or Configure Workspace"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.installSkills",
+				"title": "FLC AI Assistance: Install Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.updateSkills",
+				"title": "FLC AI Assistance: Update Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.viewSkills",
+				"title": "FLC AI Assistance: View Skills"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.aiAssistance.refreshProjectContext",
+				"title": "FLC AI Assistance: Refresh Project Context"
+			},
+			{
 				"command": "vscode-fhir-liquid-converter.convert",
-				"title": "FHIR Liquid Converter: Convert data"
+				"category": "FLC: Convert",
+				"title": "Default"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.convertWithProfileValidation",
+				"category": "FLC: Convert",
+				"title": "With profile validation"
+			},
+			{
+				"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+				"category": "FLC: Convert",
+				"title": "Without syntax validation"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
 				"title": "FHIR Liquid Converter: Convert data without validation"
 			},
 			{
-				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-				"title": "FHIR Liquid Converter: Convert to FSH"
+				"command": "vscode-fhir-liquid-converter.batchConvert",
+				"title": "FLC: Batch convert folder"
 			},
 			{
-				"command": "vscode-fhir-liquid-converter.batchConvert",
-				"title": "FHIR Liquid Converter: Batch convert folder"
+				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
+				"title": "FLC: Generate IG example (FSH)",
+				"enablement": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectTemplate",
-				"title": "FHIR Liquid Converter: Select as template (*.liquid)"
+				"title": "FLC: Select as template (*.liquid)"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectData",
-				"title": "FHIR Liquid Converter: Select as data (*.[hl7|ccda|json|xml])"
+				"title": "FLC: Select as data (*.[hl7|ccda|json|xml])"
+			}
+		],
+		"submenus": [
+			{
+				"id": "vscode-fhir-liquid-converter.converterSubmenu",
+				"label": "FLC: Convert"
 			}
 		],
 		"menus": {
 			"commandPalette": [
+				{
+					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"when": "false"
+				},
 				{
 					"command": "vscode-fhir-liquid-converter.selectTemplate",
 					"when": "false"
@@ -85,21 +142,21 @@
 				{
 					"command": "vscode-fhir-liquid-converter.selectData",
 					"when": "false"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				}
 			],
 			"explorer/context": [
 				{
-					"command": "vscode-fhir-liquid-converter.convert",
-					"group": "1_converter"
-				},
-				{
-					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"submenu": "vscode-fhir-liquid-converter.converterSubmenu",
 					"group": "1_converter"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
-					"when": "resourceExtname == .json"
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.batchConvert",
@@ -119,17 +176,27 @@
 			],
 			"editor/context": [
 				{
-					"command": "vscode-fhir-liquid-converter.convert",
-					"group": "1_converter"
-				},
-				{
-					"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
+					"submenu": "vscode-fhir-liquid-converter.converterSubmenu",
 					"group": "1_converter"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
 					"group": "1_converter",
-					"when": "resourceExtname == .json"
+					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+				}
+			],
+			"vscode-fhir-liquid-converter.converterSubmenu": [
+				{
+					"command": "vscode-fhir-liquid-converter.convert",
+					"group": "1_converter"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.convertWithProfileValidation",
+					"group": "1_converter"
+				},
+				{
+					"command": "vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
+					"group": "1_converter"
 				}
 			]
 		},
@@ -167,36 +234,51 @@
 					"type": "string",
 					"default": "",
 					"description": "The path to the folder the backend is compiled in."
+				},
+				"vscode-fhir-liquid-converter.fhirCacheFolder": {
+					"type": "string",
+					"default": "",
+					"description": "The path to the folder the FHIR cache is saved in. Leave empty to use the default cache."
+				},
+				"vscode-fhir-liquid-converter.gofshPath": {
+					"type": "string",
+					"scope": "machine",
+					"default": "",
+					"description": "Absolute path to the optional GoFSH CLI for IG examples. Leave empty to search PATH on the extension host. Requires a trusted workspace."
 				}
 			}
 		}
 	},
 	"scripts": {
-		"vscode:prepublish": "npm run compile && npm run bundle",
-		"compile": "tsc -b",
-		"watch": "tsc -b -w",
-		"postinstall": "cd client && npm install && bash ./install-engine.sh && cd ../server && npm install && cd ..",
-		"postinstall_with_git_bash": "cd client && npm install && \"C:\\Program Files\\Git\\bin\\bash.exe\" ./install-engine.sh && cd ../server && npm install && cd ..",
-		"test": "npm run compile && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
+		"vscode:prepublish": "node scripts/skills.js && node ./scripts/verify-engine-runtime.js && node ./scripts/verify-license-notices.js && npm run compile && npm run bundle",
+		"compile": "tsc -b --noEmit",
+		"build:directory": "dotnet build scripts/directory/FLC.Directory.csproj -c Release --artifacts-path client/out/core/directory-build -o client/out",
+		"compile:emit": "tsc -b --force",
+		"watch": "tsc -b -w --noEmit",
+		"postinstall": "cd client && npm ci --ignore-scripts && cd ../server && npm ci --ignore-scripts && cd ..",
+		"test": "npm run compile-bundle && node ./client/out/test/runTest.js && node ./server/out/test/runTest.js",
 		"download-templates": "cd test-data && bash download-templates.sh",
-		"download-templates_with_git_bash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
-		"bundle": "node ./scripts/bundle.js",
-		"compile-bundle": "npm run compile && npm run bundle",
-		"package": "npm run compile && npm run bundle && npx @vscode/vsce package --baseContentUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\" --baseImagesUrl \"https://dev.azure.com/servicewell/swts/_git/vscode-fhir-liquid-converter?path=\"",
+		"download-templates:gitbash": "cd test-data && \"C:\\Program Files\\Git\\bin\\bash.exe\" download-templates.sh",
+		"test:conversion": "npm run compile-bundle && node --test test/conversion.test.cjs test/gofsh.test.cjs test/workspace.test.cjs",
+		"test:ai-assistance": "npm run compile:emit && npm run build:directory && node --test test/ai-assistance.test.cjs",
+		"bundle": "npm run build:directory && node ./scripts/bundle.js",
+		"compile-bundle": "npm run compile:emit && npm run bundle",
+		"audit:runtime": "npm audit --omit=dev && npm audit --prefix client --omit=dev && npm audit --prefix server --omit=dev",
+		"package": "npm run audit:runtime && pwsh -NoProfile -File scripts/Test-Vsix.ps1",
 		"lint": "tslint --fix client/src/**/*.ts  server/src/**/*.ts"
 	},
 	"devDependencies": {
 		"@types/glob": "7.1.1",
-		"@types/mocha": "5.2.6",
-		"@types/node": "14.18.63",
-		"@types/vscode": "1.81.0",
 		"@types/js-yaml": "^4.0.9",
-		"esbuild": "^0.23.0",
+		"@types/mocha": "5.2.6",
+		"@types/node": "22.20.8",
+		"@types/vscode": "1.81.0",
 		"@vscode/test-electron": "2.3.2",
 		"@vscode/vsce": "3.7.1",
 		"chai": "4.2.0",
 		"chai-as-promised": "7.1.1",
 		"chai-subset": "1.6.0",
+		"esbuild": "^0.23.0",
 		"glob": "7.1.4",
 		"mocha": "10.1.0",
 		"mocha-multi-reporters": "1.5.1",
@@ -210,8 +292,8 @@
 		"vscode-languageserver-protocol": "3.15.3"
 	},
 	"engines": {
-		"vscode": "^1.81.0",
-		"node": ">=20.0.0",
+		"vscode": "^1.106.3",
+		"node": ">=22.0.0",
 		"npm": ">=10.0.0"
 	}
 }

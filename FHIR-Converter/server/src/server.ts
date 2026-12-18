@@ -54,7 +54,7 @@ let settingsManager: SettingsManager;
 connection.onInitialize((params: InitializeParams) => {
 	const capabilities = params.capabilities;
 
-	settingsManager = new SettingsManager(connection, capabilities, validateTextDocument);
+	settingsManager = new SettingsManager(connection, capabilities, validateTextDocument, documents);
 
 	const hasWorkspaceFolderCapability = !!(
 		capabilities.workspace && !!capabilities.workspace.workspaceFolders
@@ -213,8 +213,8 @@ function getSuroundingText(location: TextDocumentPositionParams): string {
 }
 
 export async function getTemplateFolder(uri: string): Promise<string> {
-	const templateFolder = path.normalize((await settingsManager.getDocumentSettings(uri)).templateFolder);
-	return templateFolder;
+	const folder = (await settingsManager.getDocumentSettings(uri))?.templateFolder;
+	return folder && path.isAbsolute(folder) ? path.normalize(folder) : '';
 }
 
 // Make the text document manager listen on the connection

@@ -1,0 +1,103 @@
+name: Verify the extension
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: servicewell/flc-engine
+          ref: fa409b6722beea27a30754d13189dab4c559a769
+          path: approved-engine
+          persist-credentials: false
+      - name: Install locked dependencies without the historical Engine downloader
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($dir in '.', 'client', 'server') { npm ci --prefix $dir --ignore-scripts --no-audit }
+      - name: Test concurrent replacements and conversion commands
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run test:conversion
+          node --test test/ai-assistance.test.cjs
+      - name: Inspect local VSIX and audited Engine
+        working-directory: FHIR-Converter
+        run: ./scripts/Test-Vsix.ps1 -EngineRoot ../approved-engine -Output "$env:RUNNER_TEMP/flc-review.vsix"
+      - name: Extract the tested VS Code host from its platform archive
+        if: runner.os != 'Linux'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $platform = if ($IsWindows) { 'win32-x64-archive' } elseif ($env:RUNNER_ARCH -eq 'ARM64') { 'darwin-arm64' } else { 'darwin' }
+          $dir = "$env:RUNNER_TEMP/flc-host"
+          New-Item -ItemType Directory -Path $dir
+          curl --retry 3 --fail --location "https://update.code.visualstudio.com/1.106.3/$platform/stable" -o "$dir/host.zip"
+          if ($IsWindows) {
+              tar -xf "$dir/host.zip" -C $dir
+              $exe = "$dir/Code.exe"
+          } else {
+              ditto -x -k "$dir/host.zip" $dir
+              $exe = "$dir/Visual Studio Code.app/Contents/MacOS/Electron"
+          }
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
+          "FLC_TEST_VSCODE=$exe" >> $env:GITHUB_ENV
+      - name: Activate the extracted VSIX and execute its bundled CLI
+        timeout-minutes: 8
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dir = "$env:RUNNER_TEMP/installed"
+          [IO.Compression.ZipFile]::ExtractToDirectory("$env:RUNNER_TEMP/flc-review.vsix", $dir)
+          if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" }
+          else { node test/run-packaged.cjs "$dir/extension" }
+          if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" --standalone }
+          else { node test/run-packaged.cjs "$dir/extension" --standalone }
+          $env:FLC_TEST_GOFSH = (Resolve-Path test/fixture-gofsh.cjs).Path
+          if ($IsLinux) { xvfb-run -a node test/run-packaged.cjs "$dir/extension" --gofsh }
+          else { node test/run-packaged.cjs "$dir/extension" --gofsh }
+      - name: Exercise extension host and language server
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force test-data/templates
+          Copy-Item ../approved-engine/data/Templates/Hl7v2 test-data/templates/Hl7v2 -Recurse
+          Copy-Item ../approved-engine/data/Templates/Ccda test-data/templates/C-CDA -Recurse
+          if ($IsLinux) { xvfb-run -a npm test } else { npm test }
+      - name: Audit production npm dependencies
+        if: success() || failure()
+        working-directory: FHIR-Converter
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
+          foreach ($dir in '.', 'client', 'server') {
+              npm audit --prefix $dir --omit=dev
+              if ($LASTEXITCODE) { $failed += $dir }
+          }
+          if ($failed) { throw "Audit failed for $failed" }

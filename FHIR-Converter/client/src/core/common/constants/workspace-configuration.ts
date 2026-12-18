@@ -17,12 +17,20 @@
  * limitations under the License.
  */
 
+import * as path from 'path';
+
+export function resolveTemplateFolder(workspace: string | undefined, configured: string | undefined) {
+	const folder = configured || 'input/flc/templates';
+	return path.isAbsolute(folder) ? path.normalize(folder) : workspace && path.resolve(workspace, folder);
+}
+
 export const ConfigurationSection = 'vscode-fhir-liquid-converter';
 export const ConverterTyperKey = 'converterType';
 export const enableDiffViewKey = 'enableDiffView';
 export const enableUnusedSegmentsDiagnosticKey = 'enableUnusedSegmentsDiagnostic';
 export const TemplateFolderKey = 'templateFolder';
 export const ResultFolderKey = 'resultFolder';
+export const fhirCacheFolderKey = 'fhirCacheFolder';
 export const EngineFolderPathKey = 'engineFolderPath';
 export const ConverterTypeKey = 'converterType';
 export const DefaultResultFolderName = 'fhirConverterResult';

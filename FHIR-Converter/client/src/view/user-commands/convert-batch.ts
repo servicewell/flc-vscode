@@ -15,6 +15,7 @@ import { checkCreateFolders } from '../../core/common/utils/file-utils';
 import { ConversionError } from '../../core/common/errors/conversion-error';
 import { globals } from '../../core/globals';
 import { logChannel } from '../../extension';
+import { resolveEngineFolder } from '../../core/common/utils/engine-utils';
 
 export async function batchConvertCommand(uri?: vscode.Uri) {
 	logChannel.show(true);
@@ -30,6 +31,7 @@ export async function batchConvertCommand(uri?: vscode.Uri) {
 			throw new ConversionError('Root template is not set or does not exist. Select a template first.');
 		}
 
+		const engineFolder = resolveEngineFolder();
 		const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
 		const sourceFolder: string | undefined = uri?.fsPath;
 		if (!sourceFolder || !fs.existsSync(sourceFolder)) {
@@ -41,29 +43,31 @@ export async function batchConvertCommand(uri?: vscode.Uri) {
 
 		const rootTemplateName = stringUtils.getRelativePathWithoutExt(templateFolder, rootTemplate);
 		const cmdParts = [
+			engineConstants.DefaultEngineAssembly,
 			'convert',
-			'-d', stringUtils.addQuotes(templateFolder),
-			'-r', stringUtils.addQuotes(rootTemplateName),
-			'-i', stringUtils.addQuotes(sourceFolder),
-			'-o', stringUtils.addQuotes(targetFolder),
-			'-t'
+			'-d', templateFolder,
+			'-r', rootTemplateName,
+			'-i', sourceFolder,
+			'-o', targetFolder,
+			'-t',
 		];
 
-		const cmd = `${engineConstants.DefaultEngineExecCmd} ${cmdParts.join(' ')}`;
-		logChannel.appendLine(`Running batch convert: ${cmd}`);
-
-		cp.execSync(cmd, { cwd: engineConstants.DefaultEngineFolder, stdio: 'inherit' });
+		cp.execFileSync(engineConstants.DefaultEngineExecutable, cmdParts, {
+			cwd: engineFolder,
+			stdio: ['ignore', 'ignore', 'pipe']
+		});
 
 		await normalizeOutputFiles(targetFolder);
 		const sourceTag = path.relative(workspacePath, sourceFolder) || path.basename(sourceFolder);
 		await updateSushiConfig(targetFolder, rootTemplate, workspacePath, sourceTag);
 
 		vscode.window.showInformationMessage(`Batch conversion completed. Output: ${targetFolder}`);
-		logChannel.appendLine(`Batch conversion completed. Output: ${targetFolder}`);
+		logChannel.appendLine('Batch conversion completed.');
 	} catch (err: any) {
-		const msg = err?.message ?? String(err);
+		// The CLI can echo input values. Show its diagnostic only in the local notification.
+		const msg = err?.stderr?.toString().trim() || (err instanceof ConversionError ? err.message : 'Check the input, template and output folders.');
 		vscode.window.showErrorMessage(`Batch conversion failed: ${msg}`);
-		logChannel.appendLine(`Batch conversion failed: ${msg}`);
+		logChannel.appendLine('Batch conversion failed.');
 	}
 }
 
@@ -94,8 +98,8 @@ async function updateSushiConfig(outputFolder: string, rootTemplate: string, wor
 					description,
 					exampleBoolean: true
 				};
-			} catch (err) {
-				logChannel.appendLine(`Failed to add ${file} to sushi-config.yaml: ${err}`);
+			} catch {
+				logChannel.appendLine('Failed to add a resource to sushi-config.yaml.');
 			}
 		}
 
@@ -108,8 +112,8 @@ async function updateSushiConfig(outputFolder: string, rootTemplate: string, wor
 		const replaced = replaceResourcesBlockWithMarkers(sushiText, autoYaml, sourceTag);
 		fs.writeFileSync(sushiPath, replaced, 'utf-8');
 		logChannel.appendLine(`Updated sushi-config.yaml with ${files.length} resources.`);
-	} catch (err: any) {
-		logChannel.appendLine(`Failed to update sushi-config.yaml: ${err?.message ?? err}`);
+	} catch {
+		logChannel.appendLine('Failed to update sushi-config.yaml.');
 	}
 }
 
@@ -121,10 +125,10 @@ async function normalizeOutputFiles(outputFolder: string) {
 			const raw = JSON.parse(fs.readFileSync(fullPath, 'utf-8'));
 			if (raw && raw.FhirResource) {
 				fs.writeFileSync(fullPath, JSON.stringify(raw.FhirResource, null, 2), 'utf-8');
-				logChannel.appendLine(`Normalized wrapped output to pure FHIR JSON: ${file}`);
+				logChannel.appendLine('Normalized wrapped output to FHIR JSON.');
 			}
-		} catch (err) {
-			logChannel.appendLine(`Failed to normalize ${file}: ${err}`);
+		} catch {
+			logChannel.appendLine('Failed to normalize a batch result.');
 		}
 	}
 }

@@ -2,7 +2,7 @@
 
 ## Build the local candidate
 
-Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine fa409b6](https://github.com/servicewell/flc-engine/commit/fa409b6722beea27a30754d13189dab4c559a769). This revision produces Servicewell.Fhir.Liquid.Converter.Tool 1.0.0. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
+Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine 6cd6971](https://github.com/servicewell/flc-engine/commit/6cd69711ee676cc72676fc5f8f8b69d0361ee204). This revision produces Servicewell.FLC.Cli 1.0.0 with Servicewell.FLC.Engine 1.0.0 embedded. The VSIX uses the existing Microsoft.Health.Fhir.Liquid.Converter.Tool entry point. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
 
 From FHIR-Converter run the following PowerShell commands.
 

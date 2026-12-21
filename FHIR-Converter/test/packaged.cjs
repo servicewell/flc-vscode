@@ -9,7 +9,17 @@ exports.run = async () => {
     console.log('Extension host Node', process.versions.node);
     assert.equal(vscode.extensions.getExtension('FHIR-Shorthand.vscode-fsh'), undefined);
     assert.ok(!ext.packageJSON.extensionDependencies && !ext.packageJSON.extensionPack);
-    assert.ok(ext.packageJSON.contributes.commands.some(c => c.command === 'vscode-fhir-liquid-converter.createConverterWorkspace'));
+    assert.equal(ext.packageJSON.displayName, 'FLC for VS Code');
+    const { commands, configuration } = ext.packageJSON.contributes;
+    // Keep 1.4.x keybindings and workspace settings usable after a VSIX upgrade.
+    for (const name of ['convert', 'convertWithProfileValidation', 'convertWithoutSyntaxValidation', 'batchConvert',
+        'convertFhirToFsh', 'selectTemplate', 'selectData', 'createConverterWorkspace']) {
+        assert.ok(commands.some(c => c.command === 'vscode-fhir-liquid-converter.' + name), name);
+    }
+    for (const name of ['enableDiffView', 'enableUnusedSegmentsDiagnostic', 'templateFolder', 'resultFolder',
+        'engineFolderPath', 'fhirCacheFolder']) {
+        assert.ok(configuration.properties['vscode-fhir-liquid-converter.' + name], name);
+    }
     const readme = fs.readFileSync(path.join(ext.extensionPath, 'readme.md'), 'utf8');
     for (const text of ['## Getting Started', '## Optional Companion Tools', 'FHIR-Shorthand.vscode-fsh',
         'FLC MCP', 'Agent Skills', 'GoFSH security note', 'fhir-package-loader']) assert.ok(readme.includes(text), text);

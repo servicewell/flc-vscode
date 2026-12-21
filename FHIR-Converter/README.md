@@ -6,6 +6,8 @@
 
 Convert HL7v2, C-CDA, XML and JSON with Liquid templates, compare results and validate FHIR R4 resources against local profiles.
 
+Upgrading from FHIR Liquid Converter 1.4.x? Install the new VSIX over the existing extension. The ID `servicewell.vscode-fhir-liquid-converter`, settings and keybindings stay the same. Update pinned VSIX paths in development containers. The bundled .NET 10 CLI replaces the previous .NET 8 runtime files. Check any custom Engine path before converting.
+
 ## Getting Started
 
 1. Install desktop VS Code 1.106.3 or later and the **.NET 10 runtime** (Microsoft.NETCore.App 10.0.16 or a later 10.0 patch) on the machine that runs the extension. Check `dotnet --list-runtimes` there. VS Code supplies the Node.js 22+ extension host.

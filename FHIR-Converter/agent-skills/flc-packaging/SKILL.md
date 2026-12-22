@@ -4,7 +4,7 @@ description: Build, inspect and exercise versioned FLC mapping IG packages. Use 
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Package a versioned FLC mapping

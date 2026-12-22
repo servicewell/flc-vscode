@@ -4,7 +4,7 @@ description: Author or debug FLC DotLiquid templates for JSON, XML, HL7v2, C-CDA
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Write FLC Liquid

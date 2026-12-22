@@ -6,7 +6,7 @@
 
 **An open source initiative by Service Well.**
 
-Transform HL7v2, C-CDA, XML and JSON with Liquid templates. Compare the output side by side and check FHIR R4 resources against locally cached profiles. FLC for VS Code 1.5.0 is a **Preview**. It bundles FLC CLI and FLC Engine 1.0.0.
+Transform HL7v2, C-CDA, XML and JSON with Liquid templates. Compare the output side by side and check FHIR R4 resources against locally cached profiles. FLC for VS Code 1.5.0 bundles FLC CLI and FLC Engine 1.0.0.
 
 ## Getting Started
 
@@ -60,7 +60,7 @@ Start with local code tables. YAML declarations do not install terminology packa
 | --- | --- |
 | Author FSH or convert manually between FHIR JSON and FSH | For IG development, we recommend HL7’s [FSH Language Support](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh) (`FHIR-Shorthand.vscode-fsh`). Its context menu provides **FHIR to FSH** and **FSH to FHIR JSON**. |
 | Review or add a FHIR JSON example | With an external GoFSH CLI, choose **FLC: Convert to FSH** for a preview or **FLC: Add as an example** for original JSON and review FSH. Read the security note below before enabling this. |
-| Give a coding assistant project guidance | Six **Agent Skills** are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
+| Give a coding assistant project guidance | Six **Agent Skills** (1.0.2) are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
 | Run transformations from an MCP client | FLC MCP is a separate, optional local stdio tool. Its unpublished preview uses synthetic examples. Configure a reviewed installation explicitly. |
 
 IG setup adds a [native VS Code recommendation](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_workspace-recommended-extensions) to `.vscode/extensions.json` for a folder or `extensions.recommendations` in the selected `.code-workspace` file. Open Extensions and search for `@recommended` to decide what to install. FLC respects existing recommendations and opt-outs. Generic workspace creation adds no FHIR recommendation. FLC never installs companion extensions or executables automatically.
@@ -147,6 +147,10 @@ Set `vscode-fhir-liquid-converter.fhirCacheFolder` if you use a custom cache dir
 | `vscode-fhir-liquid-converter.templateFolder` | Set the template root. The default is `input/flc/templates`. |
 | `vscode-fhir-liquid-converter.resultFolder` | Set the individual result directory. The default is `flc-generated`. |
 | `vscode-fhir-liquid-converter.fhirCacheFolder` | Set the local FHIR package cache for profile validation. |
+
+## Report a problem or contribute
+
+[Report an extension bug or propose a change](https://github.com/servicewell/flc-vscode/issues) with your extension version, OS, VS Code version and a minimal synthetic example. Keep clinical data, credentials and sensitive logs out of reports. Send vulnerabilities privately to **security@servicewell.se**.
 
 ## Build the VSIX from source
 

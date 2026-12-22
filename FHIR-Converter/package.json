@@ -5,8 +5,8 @@
 	"description": "Map HL7v2, C-CDA, XML and JSON to FHIR R4. Compare results and validate resources against local profiles in VS Code.",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
-	"preview": true,
 	"homepage": "https://github.com/servicewell/flc-vscode",
+	"bugs": { "url": "https://github.com/servicewell/flc-vscode/issues" },
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/servicewell/flc-vscode"

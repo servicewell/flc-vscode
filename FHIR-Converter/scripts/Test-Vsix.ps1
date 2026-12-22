@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)] [string] $EngineRoot, [Parameter(Mandatory)] [string] $Output)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$revision = '805b67334f88784dababa3b5be99415a9c89eeab'
+$revision = 'd0928f162766994077c0ab2ba3b01bae846c12f5'
 $engine = (Resolve-Path -LiteralPath $EngineRoot).Path
 if ((git -C $engine rev-parse HEAD) -ne $revision -or (git -C $engine status --porcelain)) {
     throw "Use a clean Engine checkout at $revision"

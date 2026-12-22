@@ -4,7 +4,7 @@ description: Author or troubleshoot the FLC StructureMap and Library that bind a
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Bind a mapping to an IG

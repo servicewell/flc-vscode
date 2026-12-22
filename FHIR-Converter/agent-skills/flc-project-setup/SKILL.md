@@ -4,7 +4,7 @@ description: Initialize or orient an FLC transformation project. Use when choosi
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Set up an FLC project

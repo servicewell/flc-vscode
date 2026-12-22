@@ -1,6 +1,6 @@
 # FLC for VS Code security
 
-Report suspected vulnerabilities privately to Service Well AB through an established support contact. Do not post details, clinical data, credentials or sensitive logs in public issues. Use synthetic reproductions. Check Workspace Trust, custom runtime paths and external tool permissions before running a mapping.
+Report suspected vulnerabilities privately to Service Well AB at **security@servicewell.se**. Do not post details, clinical data, credentials or sensitive logs in public issues. Use synthetic reproductions. Check Workspace Trust, custom runtime paths and external tool permissions before running a mapping.
 
 Service Well AB maintains this extension under Apache-2.0. The original Microsoft components retain their MIT license. The upstream policy below applies to Microsoft products.
 

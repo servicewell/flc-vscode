@@ -1,6 +1,6 @@
 # FLC for VS Code AI Assistance
 
-This revised snapshot is for acceptance testing pending a version decision. Compare the lock and source revision before copying any files. Six FLC Agent Skills 1.0.1 and two references are bundled for offline use in `agent-skills/`. Their source is `servicewell/flc-mcp` at `cffd35d0c3d61986839f7a16128eb3c6c73f17d2`. Maintainers with source access can run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and `skills.lock.json` together. Packaging checks every digest.
+Compare the lock and source revision before copying any files. Six FLC Agent Skills 1.0.2 and two references are bundled for offline use in `agent-skills/`. Their source is `servicewell/flc-mcp` at `711e1a7fe79974be671ec1ce8839cc07d87cc053`. Maintainers with source access can run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and `skills.lock.json` together. Packaging checks every digest.
 
 [Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/d027467d687b339fbea992429db2a2746a031c1d/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/d027467d687b339fbea992429db2a2746a031c1d/docs/liquid-reference.json)
 
@@ -40,11 +40,13 @@ Before creating a release, run `npm run test:ai-assistance`, build the VSIX and 
 
 ## FLC for VS Code 1.5.0
 
-This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/805b67334f88784dababa3b5be99415a9c89eeab/docs/CLI-migration.md) for removed commands.
+This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/d0928f162766994077c0ab2ba3b01bae846c12f5/docs/CLI-migration.md) for removed commands.
 
 The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, with no optional tools. A separate test checks mapped IG generation using a CLI fixture. Keep example inputs synthetic. The optional FLC MCP preview includes a separate synthetic stdio example. Reading documentation through GitHub MCP or installing Skills does not run transformations.
 
 ## Propose a Skill change
+
+Without access to the source repository, [submit an Agent Skills proposal](https://github.com/servicewell/flc-engine/issues) with the Skill name, version and a synthetic example. Report vulnerabilities privately to **security@servicewell.se**.
 
 1. A developer selects a completed FLC task and asks the assistant to draft a proposal locally.
 2. The proposal identifies the affected Skill and version, the gap or ambiguity, the converter and server versions, the expected behavior, and the synthetic reproduction with commands and results. Include a small suggested diff and references to upstream code or tests. Replace real input, credentials and deployment details before sharing it.

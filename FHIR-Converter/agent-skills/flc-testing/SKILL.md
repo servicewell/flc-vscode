@@ -4,7 +4,7 @@ description: Execute FLC transformations with the CLI and check semantic outputs
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Test an FLC mapping

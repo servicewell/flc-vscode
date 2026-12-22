@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: servicewell/flc-engine
-          ref: ec2c607330f96ec066b9639ffef8475a986ad17a
+          ref: 4ea9c0825f5d5828d92296348016f74f895174ec
           path: approved-engine
           persist-credentials: false
       - name: Check publisher lock and OIDC support in isolation

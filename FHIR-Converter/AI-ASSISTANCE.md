@@ -40,7 +40,7 @@ Before creating a release, run `npm run test:ai-assistance`, build the VSIX and 
 
 ## FLC for VS Code 1.5.0
 
-This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/ec2c607330f96ec066b9639ffef8475a986ad17a/docs/CLI-migration.md) for removed commands.
+This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/4ea9c0825f5d5828d92296348016f74f895174ec/docs/CLI-migration.md) for removed commands.
 
 The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, with no optional tools. A separate test checks mapped IG generation using a CLI fixture. Keep example inputs synthetic. The optional FLC MCP preview includes a separate synthetic stdio example. Reading documentation through GitHub MCP or installing Skills does not run transformations.
 

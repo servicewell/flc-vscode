@@ -1,8 +1,8 @@
 # FLC for VS Code AI Assistance
 
-This revised snapshot is for acceptance testing pending a version decision. Compare the lock and source revision before copying any files. Six FLC Agent Skills 1.0.1 and two references are bundled for offline use in `agent-skills/`. Their source is `servicewell/flc-mcp` at `3330d21ca5fde796e003ebcbb291281bdc92feaa`. Maintainers with source access can run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and `skills.lock.json` together. Packaging checks every digest.
+This revised snapshot is for acceptance testing pending a version decision. Compare the lock and source revision before copying any files. Six FLC Agent Skills 1.0.1 and two references are bundled for offline use in `agent-skills/`. Their source is `servicewell/flc-mcp` at `cffd35d0c3d61986839f7a16128eb3c6c73f17d2`. Maintainers with source access can run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and `skills.lock.json` together. Packaging checks every digest.
 
-[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/liquid-reference.json)
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/d027467d687b339fbea992429db2a2746a031c1d/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/d027467d687b339fbea992429db2a2746a031c1d/docs/liquid-reference.json)
 
 The extension bundles six portable Agent Skills. They cover project setup, Liquid authoring, StructureMap and Library wiring, terminology, testing, and packaging. The Explorer's **AI Assistance** view shows the bundled versions and the installed versions for each open project folder.
 
@@ -40,7 +40,7 @@ Before creating a release, run `npm run test:ai-assistance`, build the VSIX and 
 
 ## FLC for VS Code 1.5.0
 
-This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/f8f8298b539ebd01b1561c2fa8fbd5f9e0b8c416/docs/CLI-migration.md) for removed commands.
+This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/805b67334f88784dababa3b5be99415a9c89eeab/docs/CLI-migration.md) for removed commands.
 
 The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, with no optional tools. A separate test checks mapped IG generation using a CLI fixture. Keep example inputs synthetic. The optional FLC MCP preview includes a separate synthetic stdio example. Reading documentation through GitHub MCP or installing Skills does not run transformations.
 

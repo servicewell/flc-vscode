@@ -1,5 +1,6 @@
 # VS Code example for a trusted FHIR IG workspace.
 # Configure template, result and cache folders in FLC settings.
+# FHIR Terminology Services require separate host approval and a compatible endpoint.
 # This example does not provision terminology or run live validation.
 # Use synthetic input and a reviewed external GoFSH CLI.
 includeInIG:

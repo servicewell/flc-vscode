@@ -1,6 +1,6 @@
 # FLC Engine 1.0.0 for mapping authors
 
-[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/liquid-reference.json)
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/d027467d687b339fbea992429db2a2746a031c1d/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/d027467d687b339fbea992429db2a2746a031c1d/docs/liquid-reference.json)
 
 Start with the input contract and a synthetic fixture. Inspect the parsed shape of `msg` and select the relevant input processor. Render JSON, check escaping and optional fields, then verify FHIR output separately. XML input and FHIR XML output are distinct choices.
 

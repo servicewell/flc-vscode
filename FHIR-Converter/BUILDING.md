@@ -2,7 +2,7 @@
 
 ## Build the local candidate
 
-Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine f8f8298](https://github.com/servicewell/flc-engine/commit/f8f8298b539ebd01b1561c2fa8fbd5f9e0b8c416). This revision produces Servicewell.FLC.Cli 1.0.0 with Servicewell.FLC.Engine 1.0.0 embedded. The VSIX uses the existing Microsoft.Health.Fhir.Liquid.Converter.Tool entry point. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
+Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine 805b673](https://github.com/servicewell/flc-engine/commit/805b67334f88784dababa3b5be99415a9c89eeab). This revision produces Servicewell.FLC.Cli 1.0.0 with Servicewell.FLC.Engine 1.0.0 embedded. The VSIX uses the existing Microsoft.Health.Fhir.Liquid.Converter.Tool entry point. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
 
 For a reproducible local review, use two clean checkouts at the same commit, with the same OS, timezone, Git line endings, dependency locks and toolchain. Set the VSCE timestamp from the committed source in each shell. Use the same clean Engine checkout and separate fresh output directories. Compare the resulting SHA-256 values before installation.
 

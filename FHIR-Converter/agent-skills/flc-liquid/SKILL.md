@@ -9,7 +9,7 @@ metadata:
 
 # Write FLC Liquid
 
-[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/liquid-reference.json)
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/d027467d687b339fbea992429db2a2746a031c1d/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/d027467d687b339fbea992429db2a2746a031c1d/docs/liquid-reference.json)
 
 Check syntax and host restrictions before proposing a mapping. Use `is_nan` for nonnumeric input in the corrected 1.0.0 candidate. Test empty, missing, nonfinite and locale-specific strings. Preserve historical `is_na_n` where a mapping relies on it. Earlier builds could pass the input through unchanged for `is_nan`.
 

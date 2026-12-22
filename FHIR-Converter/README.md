@@ -4,9 +4,9 @@
 
 *Develop with AI. Execute anywhere.* An Open Source initiative by Service Well.
 
-Convert HL7v2, C-CDA, XML and JSON with Liquid templates, compare results and validate FHIR R4 resources against local profiles.
+Transform HL7v2, C-CDA, XML and JSON into FHIR R4 resources. Compare results side by side and validate them against local profiles.
 
-Upgrading from FHIR Liquid Converter 1.4.x? Install the new VSIX over the existing extension. The ID `servicewell.vscode-fhir-liquid-converter`, settings and keybindings stay the same. Update pinned VSIX paths in development containers. The bundled .NET 10 CLI replaces the previous .NET 8 runtime files. Check any custom Engine path before converting.
+Upgrading from 1.4.x? Install the new VSIX over the existing extension. Your extension ID, settings and keybindings stay the same. Update pinned VSIX paths in development containers. The bundled .NET 10 CLI replaces the previous .NET 8 runtime files. Check any custom Engine path before converting.
 
 ## Getting Started
 
@@ -24,7 +24,7 @@ For an IG, put templates and their `metadata.json` in `input/flc/templates/` and
 | Goal | What to use |
 | --- | --- |
 | Author FSH or convert manually between FHIR JSON and FSH | For IG development, we recommend HL7’s [FSH Language Support](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh) (`FHIR-Shorthand.vscode-fsh`). Its context menu provides **FHIR to FSH** and **FSH to FHIR JSON**. |
-| Write mapped IG examples after a transformation | FLC can invoke a separately installed GoFSH CLI in a trusted workspace. Read the security note below before enabling this. |
+| Review or add a FHIR JSON example | With an external GoFSH CLI, choose **FLC: Convert to FSH** for a preview or **FLC: Add as an example** for original JSON and review FSH. Read the security note below before enabling this. |
 | Give a coding assistant project guidance | Six **Agent Skills** are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
 | Run transformations from an MCP client | [FLC MCP](https://github.com/servicewell/flc-mcp) is a separate, optional local server. Follow its setup guide and configure your client explicitly. |
 
@@ -38,7 +38,37 @@ See [AI Assistance](AI-ASSISTANCE.md) for optional Skills and project instructio
 
 For this workflow, use only a separately reviewed [GoFSH CLI](https://fshschool.org/docs/gofsh/running/) on the extension host. Choose its absolute path outside your workspace in the **User** setting `vscode-fhir-liquid-converter.gofshPath`. If empty, FLC searches the host PATH. Windows npm installations can use `gofsh.cmd` with Node.js on PATH. Restart VS Code after changing PATH. Workspace configuration cannot choose the executable.
 
-See [the full example](flc-config.example.yaml). In a trusted IG folder, add the following to `flc-config.yaml` at the project root.
+Open a saved FHIR JSON result in a trusted local workspace. Opening the file, including in a diff editor, starts FLC even when the workspace has no Liquid templates or configuration. Right-click the result in the editor or Explorer. Both actions appear immediately and stay greyed out until FLC verifies GoFSH. If the menu is already open, reopen it after the check. You can also run the commands from the Command Palette once enabled.
+
+- **FLC: Convert to FSH** opens an untitled editor. It needs no IG mapping and leaves the project unchanged.
+- **FLC: Add as an example** suggests a file name. Confirm or edit it to save the example and add a mapping to `flc-config.yaml` in the first workspace folder. Use a synthetic resource. For a result created in this session, FLC remembers the transformation input. For a directly selected resource, it maps the selected JSON file. Keep that input in the project.
+
+For example, confirming `Patient-synthetic` creates two files for the pull request.
+
+| File | Purpose |
+| --- | --- |
+| `input/examples/Patient-synthetic.json` | Exact bytes from the result. Run the project's `_genonce` script and inspect `output/qa.html` for validation results. |
+| `review/fsh/Patient-synthetic.fsh` | A readable rendering for review. Keep it outside [SUSHI's input folder](https://fshschool.org/docs/sushi/project/) so it cannot produce a second instance. GoFSH may change how values are represented. |
+
+If GoFSH fails on the resource, FLC saves the original JSON and warns when the review file is missing or stale. Fix the transformation and regenerate before relying on the FSH diff. The command checks for the same top-level resource type and ID in other JSON files directly in `input/examples` and `input/resources`. Review existing FSH definitions and custom IG resource folders separately.
+
+FLC creates this mapping on first use and reuses it on subsequent runs. The first run refuses to replace unrelated files. A new configuration defaults to manual generation. An existing `autoGenerateOnTransform` setting applies to new mappings as well.
+
+```yaml
+includeInIG:
+  examples:
+    enabled: true
+    autoGenerateOnTransform: false
+    generateExampleFrom:
+      - input: input/flc/sampledata/ExamplePatient.json
+        exampleName: Patient-synthetic
+```
+
+#### Existing FSH-only mappings
+
+Mappings with `output` keep their existing behavior and command ID. To move one to JSON validation, move its previous FSH instance out of `input/fsh` and replace `output` with `exampleName` as shown above. Check that the same instance is defined only once. FLC does not migrate or delete existing examples automatically.
+
+See [the full example](flc-config.example.yaml) for the FSH-only configuration.
 
 ```yaml
 includeInIG:
@@ -53,11 +83,11 @@ includeInIG:
         description: Synthetic patient from the example template
 ```
 
-Set `autoGenerateOnTransform` to `true` to create or replace `input/fsh/examples/Example-Patient.fsh` after a successful single conversion of the mapped input to FHIR JSON. Keep it `false` to generate only on request. Each output must be a workspace `.fsh` file. With enabled mappings and a working CLI, use **FLC: Generate IG example (FSH)** on a saved result from this session or a directly mapped FHIR JSON file. The command keeps its ID, `vscode-fhir-liquid-converter.convertFhirToFsh`. Save pending edits first.
+Set `autoGenerateOnTransform` to `true` to create or replace `input/fsh/examples/Example-Patient.fsh` after a successful single conversion of the mapped input to FHIR JSON. Keep it `false` to generate only on request. Each output must be a workspace `.fsh` file. **FLC: Add as an example** (`vscode-fhir-liquid-converter.convertFhirToFsh`) regenerates that mapped FSH file. Save pending edits first.
 
 Use a dedicated path for each generated example. Keep the parent folders stable during generation, especially on Windows and macOS. See [directory and concurrent write limitations](AI-ASSISTANCE.md). Creating a new example requires a filesystem that supports hard links. This protects a file created by another writer during generation. FLC can replace a saved file that was already there when the command started. If it detects a new, changed or deleted target during generation, it skips the write. Review your edits before running the command again.
 
-FLC passes one resource to GoFSH in a temporary directory, then removes the directory. GoFSH can use its own FHIR cache and contact package servers. Use synthetic data and trusted tools and packages. If GoFSH is missing, the action stays hidden and the FHIR result remains available. The first skipped automatic example offers setup guidance once per workspace. The optional official extension and the CLI work independently.
+FLC passes one resource to GoFSH in a temporary directory, then removes the directory. GoFSH can use its own FHIR cache and contact package servers. Use synthetic data and trusted tools and packages. If FLC cannot verify GoFSH, the actions stay greyed out and the FHIR result remains available. FLC offers setup guidance once per workspace when you view a saved FHIR JSON resource or an automatic FSH example is skipped. Choose **Open GoFSH setting** or **View setup guide**. FSH Language Support is optional and does not provide the GoFSH CLI.
 
 ## Batch conversion
 

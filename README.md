@@ -4,7 +4,7 @@
 
 *Develop with AI. Execute anywhere.* An Open Source initiative by Service Well.
 
-Develop and test Liquid transformations for HL7v2, C-CDA, XML and JSON. FLC for VS Code includes [FLC Engine](https://github.com/servicewell/flc-engine) and supports standalone workspaces and FHIR Implementation Guides.
+Transform HL7v2, C-CDA, XML and JSON into FHIR R4 resources. FLC for VS Code includes [FLC Engine](https://github.com/servicewell/flc-engine) and supports standalone workspaces and FHIR Implementation Guides.
 
 Service Well AB maintains this fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter).
 
@@ -24,7 +24,7 @@ For an IG, put templates and their `metadata.json` in `input/flc/templates/` and
 | Goal | What to use |
 | --- | --- |
 | Author FSH or convert manually between FHIR JSON and FSH | For IG development, we recommend HL7’s [FSH Language Support](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh) (`FHIR-Shorthand.vscode-fsh`). Its context menu provides **FHIR to FSH** and **FSH to FHIR JSON**. |
-| Write mapped IG examples after a transformation | FLC can invoke a separately installed GoFSH CLI in a trusted workspace. Read the security note below before enabling this. |
+| Review or add a FHIR JSON example | With an external GoFSH CLI, choose **FLC: Convert to FSH** for a preview or **FLC: Add as an example** for original JSON and review FSH. Read the security note below before enabling this. |
 | Give a coding assistant project guidance | Six **Agent Skills** are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
 | Run transformations from an MCP client | [FLC MCP](https://github.com/servicewell/flc-mcp) is a separate, optional local server. Follow its setup guide and configure your client explicitly. |
 

@@ -22,28 +22,32 @@ import * as fs from 'node:fs/promises';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { parse } from 'jsonc-parser';
 import { ConfigurationSection } from '../../core/common/constants/workspace-configuration';
-import { examplePath, exampleRevision, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample } from '../../core/gofsh';
+import { convertResource, examplePath, exampleRevision, generateExample, GoFsh, probeGoFsh, resolveGoFsh, saveExample, saveProjectFile } from '../../core/gofsh';
+import { duplicateExample, exampleFiles, readResource, validName, withExample } from '../../core/ig-example';
 import { DataFshLink, SettingManager } from '../../core/settings/settings-manager';
 import { captureProject, checkProject, Project, touchesDestination } from '../../core/project-directory';
 
 const contextKey = ConfigurationSection + '.gofshAvailable';
 const results = new Map<string, string>();
-type Generation = { key: string; revision: string | null; mapping: string; project: Project };
+type Generation = { key: string; revision: string | null; jsonRevision?: string | null; mapping: string; project: Project };
 const generations = new Map<string, Generation>();
 const saves = new Map<string, Promise<boolean>>();
 let available: Promise<GoFsh | undefined>;
+let unavailable = false;
 let workspaceState: vscode.Memento;
 let guide: vscode.Uri;
 const guidanceKey = ConfigurationSection + '.gofshSetupShown';
 
-async function explainMissingTool(automatic: boolean) {
-	if (automatic && workspaceState.get<boolean>(guidanceKey)) return;
+async function explainMissingTool(trigger: 'editor' | 'automatic' | 'command') {
+	if (trigger !== 'command' && workspaceState.get<boolean>(guidanceKey)) return;
 	await workspaceState.update(guidanceKey, true);
 	const action = 'Open GoFSH setting';
+	const prefix = trigger === 'automatic' ? 'IG example skipped. ' : '';
 	void vscode.window.showInformationMessage(
-		'IG example skipped. GoFSH is optional and its dependencies have known security findings. ' +
-		'Review the setup guide before installing a CLI separately. Choose a trusted executable outside the workspace.',
+		prefix + 'FLC could not verify the optional GoFSH CLI. Configure it to enable Convert to FSH and Add as an example. ' +
+		'Review the setup guide for known security findings.',
 		action, 'View setup guide'
 	).then(choice => {
 		if (choice === action) void vscode.commands.executeCommand('workbench.action.openSettings', ConfigurationSection + '.gofshPath');
@@ -58,7 +62,8 @@ function configuration() {
 	const examples = SettingManager.readConfig(root)?.includeInIG?.examples;
 	if (examples?.enabled !== true || !Array.isArray(examples.generateExampleFrom)) return;
 	const links = examples.generateExampleFrom.filter(link =>
-		typeof link?.input === 'string' && link.input && typeof link.output === 'string' && link.output);
+		typeof link?.input === 'string' && link.input && (link.exampleName == null
+			? typeof link.output === 'string' && link.output : validName(link.exampleName) && link.output == null));
 	if (!links.length) return;
 	return { root, examples, links };
 }
@@ -71,7 +76,7 @@ function sameInvocation(tool: GoFsh, current: GoFsh | undefined) {
 // Re-resolve the executable and any script against every open workspace root.
 // A path, its permissions or the selected workspace can change between probes.
 async function lookup() {
-	if (!configuration()) return;
+	if (!vscode.workspace.isTrusted || vscode.workspace.workspaceFolders?.[0]?.uri.scheme !== 'file') return;
 	const setting = () => vscode.workspace.getConfiguration(ConfigurationSection).get<string>('gofshPath', '');
 	const folders = () => (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
 	const configured = setting();
@@ -85,11 +90,27 @@ async function detect() {
 	if (tool && await probeGoFsh(tool, async () => sameInvocation(tool, await lookup()))) return tool;
 }
 
+function offerSetupForActiveResource() {
+	if (!unavailable || !vscode.workspace.isTrusted || vscode.workspace.workspaceFolders?.[0]?.uri.scheme !== 'file' ||
+		workspaceState.get<boolean>(guidanceKey)) return;
+	const doc = vscode.window.activeTextEditor?.document;
+	if (!doc || doc.isDirty || doc.uri.scheme !== 'file' || path.extname(doc.uri.fsPath) !== '.json') return;
+	// Only inspect a small prefix of the open buffer. A Bundle can be many megabytes.
+	const prefix = doc.getText(new vscode.Range(doc.positionAt(0), doc.positionAt(16384)));
+	const type = parse(prefix)?.resourceType;
+	if (typeof type === 'string' && type) void explainMissingTool('editor');
+}
+
 function refresh() {
+	unavailable = false;
+	void vscode.commands.executeCommand('setContext', contextKey, false);
 	const pending = detect().catch(() => undefined);
 	available = pending;
 	void pending.then(tool => {
-		if (pending === available) return vscode.commands.executeCommand('setContext', contextKey, !!tool);
+		if (pending !== available) return;
+		unavailable = !tool;
+		if (tool) return vscode.commands.executeCommand('setContext', contextKey, true);
+		offerSetupForActiveResource();
 	});
 }
 
@@ -114,6 +135,7 @@ export function registerExampleGeneration(context: vscode.ExtensionContext) {
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration(ConfigurationSection + '.gofshPath')) refresh();
 		}),
+		vscode.window.onDidChangeActiveTextEditor(offerSetupForActiveResource),
 		vscode.window.onDidChangeWindowState(state => { if (state.focused) void recheck(); }));
 	refresh();
 }
@@ -125,7 +147,7 @@ function mappingFor(input: string) {
 	// Snapshot just this mapping. Other examples may change independently.
 	const mapping = link && JSON.stringify([
 		config.root, config.examples.autoGenerateOnTransform, config.examples.outputExamplesFolder,
-		config.examples.removeDuplicates, link.input, link.output, link.title, link.description
+		config.examples.removeDuplicates, link.input, link.output, link.title, link.description, link.exampleName
 	]);
 	return { config, link, mapping };
 }
@@ -145,8 +167,9 @@ function outputKey(output: string) {
 	return output;
 }
 
-function reserve(root: string, output: string, mapping: string) {
-	const generation = { project: captureProject(root), key: outputKey(output), revision: exampleRevision(output), mapping };
+function reserve(root: string, output: string, mapping: string, json?: string): Generation {
+	const generation = { project: captureProject(root), key: outputKey(output), revision: exampleRevision(output),
+		jsonRevision: json ? exampleRevision(json) : undefined, mapping };
 	generations.set(generation.key, generation);
 	return generation;
 }
@@ -156,6 +179,10 @@ export function beginFhirTransformation(input: string): Generation | undefined {
 	try {
 		const { config, link, mapping } = mappingFor(input);
 		if (link && config.examples.autoGenerateOnTransform === true) {
+			if (link.exampleName) {
+				const files = exampleFiles(config.root, link.exampleName);
+				return reserve(config.root, files.review, mapping, files.json);
+			}
 			return reserve(config.root, examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output), mapping);
 		}
 	} catch {
@@ -170,16 +197,41 @@ export function finishFhirTransformation(generation: Generation | undefined) {
 // Associate the Engine's output with the actual input, independently of selection and editor layout.
 export async function onFhirResult(input: string, result: string, generation: Generation | undefined) {
 	if (path.extname(result).toLowerCase() !== '.json') return;
+	results.set(path.resolve(result), input);
 	await generate(result, input, true, generation);
 }
 
-export async function convertFhirToFshCommand(uri?: vscode.Uri) {
+function selectedJson(uri?: vscode.Uri) {
 	const file = uri ?? vscode.window.activeTextEditor?.document.uri;
-	if (file?.scheme !== 'file' || path.extname(file.fsPath).toLowerCase() !== '.json') {
-		vscode.window.showWarningMessage('Select a saved FHIR JSON result for a configured IG example.');
+	if (!vscode.workspace.isTrusted || file?.scheme !== 'file' || path.extname(file.fsPath).toLowerCase() !== '.json' ||
+		!existsSync(file.fsPath) || dirty(file.fsPath)) {
+		vscode.window.showWarningMessage('Select a saved FHIR JSON file in a trusted workspace.');
 		return;
 	}
-	await generate(file.fsPath, results.get(path.resolve(file.fsPath)) ?? file.fsPath, false);
+	return file.fsPath;
+}
+
+export async function convertToFshCommand(uri?: vscode.Uri) {
+	const file = selectedJson(uri);
+	if (!file) return;
+	try {
+		const tool = await available;
+		if (!tool) return explainMissingTool('command');
+		const json = await fs.readFile(file, 'utf8');
+		const current = () => vscode.workspace.isTrusted && !dirty(file) && readFileSync(file, 'utf8') === json;
+		const content = await convertResource(tool, json, async () => sameInvocation(tool, await lookup()) && current());
+		if (!current()) return;
+		const language = (await vscode.languages.getLanguages()).includes('fsh') ? 'fsh' : 'plaintext';
+		const document = await vscode.workspace.openTextDocument({ language, content });
+		await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside });
+	} catch {
+		vscode.window.showWarningMessage('FLC could not convert the saved FHIR JSON to FSH. Check the resource and GoFSH installation.');
+	}
+}
+
+export async function convertFhirToFshCommand(uri?: vscode.Uri) {
+	const file = selectedJson(uri);
+	if (file) await generate(file, results.get(path.resolve(file)) ?? file, false);
 }
 
 function dirty(file: string) {
@@ -189,17 +241,127 @@ function dirty(file: string) {
 	return pending.some(doc => touchesDestination(file, doc.uri.fsPath));
 }
 
+// New mappings keep the exact saved result as the only IG input. SUSHI must
+// never compile the review rendering back into a second copy of this resource.
+async function addExample(file: string, input: string, generation?: Generation) {
+	const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+	if (!vscode.workspace.isTrusted || folder?.scheme !== 'file') return;
+	const root = folder.fsPath;
+	const automatic = !!generation;
+	const project = generation?.project ?? captureProject(root);
+	const config = path.join(root, 'flc-config.yaml');
+	const configRevision = exampleRevision(config);
+	const raw = configRevision === null ? '' : readFileSync(config, 'utf8');
+	const bytes = readFileSync(file);
+	const json = bytes.toString('utf8');
+	const resource = readResource(json);
+	const { link, mapping } = mappingFor(input);
+	const relative = path.relative(root, input);
+	if (!relative || path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') {
+		vscode.window.showWarningMessage('Select an input inside the first IG workspace folder.');
+		return;
+	}
+	if (dirty(config) || dirty(file)) {
+		vscode.window.showWarningMessage('Save flc-config.yaml and the FHIR result before adding the example.');
+		return;
+	}
+	let name = link?.exampleName;
+	let updated: string;
+	if (!name) {
+		if (automatic || link) return;
+		const suggested = [resource.resourceType, resource.id].filter(Boolean).join('-');
+		name = await vscode.window.showInputBox({
+			title: 'Add as an example',
+			prompt: 'Enter saves the original JSON in input/examples, review FSH in review/fsh and the mapping in flc-config.yaml.' +
+				(SettingManager.readConfig(root)?.includeInIG?.examples?.autoGenerateOnTransform === true
+					? ' This project updates examples automatically.' : ''),
+			value: validName(suggested) ? suggested : 'Example',
+			validateInput: value => validName(value) ? undefined : 'Enter a file name without a path. Use letters, digits, dots, underscores or hyphens.'
+		});
+		if (!name) return;
+		try {
+			updated = withExample(raw, relative, name);
+		} catch {
+			vscode.window.showWarningMessage('Cannot safely add this mapping. Check flc-config.yaml for disabled examples, duplicate names or unsupported YAML.');
+			return;
+		}
+	}
+	const files = exampleFiles(root, name);
+	const sameFile = !path.relative(file, files.json);
+	if (!generation) generation = reserve(root, files.review, mapping, files.json);
+	try {
+		if (generation.key !== outputKey(files.review) || generation.mapping !== mapping) return;
+		if (updated && ((!sameFile && generation.jsonRevision !== null) || generation.revision !== null)) {
+			vscode.window.showWarningMessage('An example file already exists. Choose a different name or review the existing mapping.');
+			return;
+		}
+		const current = () => {
+			checkProject(root, project);
+			return generations.get(generation.key) === generation && vscode.workspace.isTrusted &&
+				vscode.workspace.workspaceFolders?.[0]?.uri.fsPath === root && !dirty(file) && !dirty(config) &&
+				!dirty(files.json) && !dirty(files.review) && exampleRevision(config) === configRevision &&
+				exampleRevision(files.json) === generation.jsonRevision && exampleRevision(files.review) === generation.revision &&
+				readFileSync(file).equals(bytes);
+		};
+		let fsh: string;
+		const tool = await available;
+		if (tool && current()) {
+			try {
+				fsh = await convertResource(tool, json, async () => sameInvocation(tool, await lookup()) && current());
+			} catch {
+				// A conversion error may be precisely what the user needs the Publisher to diagnose.
+			}
+		}
+		if (current() && await duplicateExample(root, files.json, resource)) {
+			vscode.window.showWarningMessage('Another IG JSON file already uses this resourceType and id. Resolve the duplicate before adding this example.');
+			return;
+		}
+		if (!current()) {
+			vscode.window.showWarningMessage('The example or its settings changed. Review the saved files and retry.');
+			return;
+		}
+		if (!sameFile) {
+			if (!await saveProjectFile(root, files.json, bytes, generation.jsonRevision, current, project)) {
+				vscode.window.showWarningMessage('The example changed before JSON could be saved. Review the saved files and retry.');
+				return;
+			}
+			generation.jsonRevision = exampleRevision(files.json);
+		}
+		if (!fsh) {
+			const status = generation.revision === null ? 'The review FSH file is missing.' : 'The existing review FSH file is out of date.';
+			vscode.window.showWarningMessage('Original JSON saved for IG validation. GoFSH could not render it. ' + status);
+		} else {
+			const review = '// Review only. Validate input/examples/' + name + '.json with the IG Publisher.\n' + fsh;
+			if (!await saveExample(root, files.review, review, generation.revision, current, project)) {
+				vscode.window.showWarningMessage('JSON saved. Review FSH changed and was not updated.');
+				return;
+			}
+			generation.revision = exampleRevision(files.review);
+		}
+		if (updated && !await saveProjectFile(root, config, updated, configRevision, current, project)) {
+			vscode.window.showWarningMessage('Example saved. flc-config.yaml changed, so the mapping was not added.');
+			return;
+		}
+		if (!automatic) await vscode.window.showTextDocument(vscode.Uri.file(fsh ? files.review : files.json), { viewColumn: vscode.ViewColumn.Beside });
+	} finally {
+		if (!automatic) finishFhirTransformation(generation);
+	}
+}
+
 async function generate(file: string, input: string, automatic: boolean, generation?: Generation) {
 	try {
 		const { config, link, mapping } = mappingFor(input);
 		if (automatic) {
 			if (!link) return;
-			results.set(path.resolve(file), input);
 			if (config.examples.autoGenerateOnTransform !== true) return;
 		}
-		if (!link) {
-			vscode.window.showWarningMessage('Enable IG examples in a trusted workspace and select a result matching generateExampleFrom.');
+		if (!link || link.exampleName) {
+			if (automatic && !generation) return;
+			await addExample(file, input, generation);
 			return;
+		}
+		if (!automatic) {
+			vscode.window.showInformationMessage('This input has an existing FSH-only mapping. FLC will regenerate that file. To use original JSON for QA, see the IG example guide.');
 		}
 		const output = examplePath(config.root, config.examples.outputExamplesFolder ?? '', link.output);
 		if (!automatic) generation = reserve(config.root, output, mapping);
@@ -209,7 +371,7 @@ async function generate(file: string, input: string, automatic: boolean, generat
 		const tool = await detection;
 		if (generations.get(key) !== generation) return;
 		if (!tool) {
-			if (detection === available && vscode.workspace.isTrusted) await explainMissingTool(automatic);
+			if (detection === available && vscode.workspace.isTrusted) await explainMissingTool(automatic ? 'automatic' : 'command');
 			return;
 		}
 		// Every config save starts a new probe, including edits to unrelated mappings.

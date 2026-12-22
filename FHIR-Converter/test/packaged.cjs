@@ -13,7 +13,7 @@ exports.run = async () => {
     const { commands, configuration } = ext.packageJSON.contributes;
     // Keep 1.4.x keybindings and workspace settings usable after a VSIX upgrade.
     for (const name of ['convert', 'convertWithProfileValidation', 'convertWithoutSyntaxValidation', 'batchConvert',
-        'convertFhirToFsh', 'selectTemplate', 'selectData', 'createConverterWorkspace']) {
+        'convertFhirToFsh', 'convertToFsh', 'selectTemplate', 'selectData', 'createConverterWorkspace']) {
         assert.ok(commands.some(c => c.command === 'vscode-fhir-liquid-converter.' + name), name);
     }
     for (const name of ['enableDiffView', 'enableUnusedSegmentsDiagnostic', 'templateFolder', 'resultFolder',
@@ -23,11 +23,27 @@ exports.run = async () => {
     const readme = fs.readFileSync(path.join(ext.extensionPath, 'readme.md'), 'utf8');
     for (const text of ['## Getting Started', '## Optional Companion Tools', 'FHIR-Shorthand.vscode-fsh',
         'FLC MCP', 'Agent Skills', 'GoFSH security note', 'fhir-package-loader']) assert.ok(readme.includes(text), text);
-    await ext.activate();
-    assert.equal(ext.isActive, true);
     const root = vscode.workspace.workspaceFolders[0].uri.fsPath;
     const run = (name, file) => vscode.commands.executeCommand('vscode-fhir-liquid-converter.' + name,
         file && vscode.Uri.file(path.join(root, file)));
+    if (process.env.FLC_TEST_JSON_ONLY === 'yes') {
+        // Do not call activate() or any FLC command until JSON itself has activated FLC.
+        const before = vscode.Uri.file(path.join(root, 'before.json'));
+        const result = vscode.Uri.file(path.join(root, 'result.json'));
+        await vscode.commands.executeCommand('vscode.diff', before, result, 'Synthetic result');
+        const deadline = Date.now() + 15000;
+        while (!ext.isActive && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+        assert.ok(ext.isActive, 'Opening a saved JSON diff must activate FLC without Liquid or flc-config.yaml');
+        await run('convertToFsh', 'result.json');
+        const doc = vscode.window.activeTextEditor.document;
+        assert.ok(doc.isUntitled);
+        assert.match(doc.getText(), /InstanceOf: Patient/);
+        assert.ok(!fs.existsSync(path.join(root, 'flc-config.yaml')));
+        console.log('PASS JSON diff activated FLC and standalone GoFSH without project configuration');
+        return;
+    }
+    await ext.activate();
+    assert.equal(ext.isActive, true);
     const standalone = fs.existsSync(path.join(root, 'patient.liquid'));
     if (standalone) {
         const configured = vscode.workspace.getConfiguration('vscode-fhir-liquid-converter').get('templateFolder');
@@ -52,6 +68,12 @@ exports.run = async () => {
         fs.unlinkSync(example);
         await run('convertFhirToFsh', path.relative(root, path.join(out, files[0])));
         assert.equal(fs.readFileSync(example, 'utf8'), text);
+        const config = fs.readFileSync(path.join(root, 'flc-config.yaml'), 'utf8');
+        await run('convertToFsh', path.relative(root, path.join(out, files[0])));
+        const preview = vscode.window.activeTextEditor.document;
+        assert.ok(preview.isUntitled);
+        assert.match(preview.getText(), /InstanceOf: Patient/);
+        assert.equal(fs.readFileSync(path.join(root, 'flc-config.yaml'), 'utf8'), config);
         console.log('PASS automatic and explicit mapped IG generation via external CLI');
     } else {
         assert.equal(fs.existsSync(example), false);

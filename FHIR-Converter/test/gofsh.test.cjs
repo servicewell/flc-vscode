@@ -5,7 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { createRequire } = require('node:module');
-const { resolveGoFsh, probeGoFsh, generateExample, saveExample, examplePath, exampleRevision } = require('../client/out/core/gofsh');
+const { resolveGoFsh, probeGoFsh, generateExample, saveExample, saveProjectFile, examplePath, exampleRevision } = require('../client/out/core/gofsh');
+const { withExample, exampleFiles } = require('../client/out/core/ig-example');
+const { load } = require('../client/node_modules/js-yaml');
 const pkg = require('../package.json');
 const command = pkg.name + '.convertFhirToFsh';
 
@@ -15,16 +17,21 @@ function temp(t) {
   return dir;
 }
 
-test('official manual conversion is optional, all FLC example menus require trust and GoFSH', () => {
+test('opening JSON activates FLC even when the workspace search times out', () => {
+  for (const language of ['json', 'jsonc']) assert.ok(pkg.activationEvents.includes('onLanguage:' + language));
+});
+
+test('both FSH actions are visible for trusted local JSON and disabled until GoFSH is verified', () => {
   assert.ok(!pkg.extensionDependencies && !pkg.extensionPack);
   assert.ok(pkg.contributes.commands.some(c => c.command === pkg.name + '.createConverterWorkspace'));
   assert.equal(pkg.contributes.configuration.properties[pkg.name + '.gofshPath'].scope, 'machine');
   const actions = pkg.contributes.commands.filter(c => /fsh/i.test(c.command));
-  assert.deepEqual(actions.map(c => c.command), [command]);
-  for (const menu of ['editor/context', 'explorer/context', 'commandPalette']) {
-    const { when } = pkg.contributes.menus[menu].find(c => c.command === command);
-    assert.ok(when.includes('isWorkspaceTrusted') && when.includes(pkg.name + '.gofshAvailable'));
-    assert.match(when, /resourceScheme == file/);
+  assert.deepEqual(actions.map(c => c.command), [pkg.name + '.convertToFsh', command]);
+  assert.deepEqual(actions.map(c => c.title), ['FLC: Convert to FSH', 'FLC: Add as an example']);
+  for (const action of actions) for (const menu of ['editor/context', 'explorer/context', 'commandPalette']) {
+    const { when } = pkg.contributes.menus[menu].find(c => c.command === action.command);
+    assert.equal(when, 'isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json');
+    assert.equal(action.enablement, pkg.name + '.gofshAvailable && isWorkspaceTrusted');
   }
   for (const folder of ['..', '../client', '../server']) {
     const lock = require(folder + '/package-lock.json');
@@ -130,18 +137,26 @@ function host(t, platform = process.platform) {
     createFileSystemWatcher: () => ({ onDidChange: noop, onDidCreate: noop, onDidDelete: noop }),
     onDidGrantWorkspaceTrust: cb => { host.refresh = cb; }, onDidChangeWorkspaceFolders: noop, onDidChangeConfiguration: noop,
   };
-  const vscode = {
-    workspace, commands: { executeCommand: (_, key, state) => states.push([key, state]) },
-    window: { showInformationMessage: async msg => { notices.push(msg); }, onDidChangeWindowState: cb => { host.focus = () => cb({ focused: true }); }, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
+  const vscode = host.vscode = {
+    languages: { getLanguages: async () => [] },
+    workspace, commands: { executeCommand: (id, key, state) => {
+      if (id === 'setContext') states.push([key, state]);
+      else host.action = [id, key];
+    } },
+    Range: class { constructor(start, end) { this.start = start; this.end = end; } },
+    window: {
+      onDidChangeActiveTextEditor: cb => { host.changeEditor = cb; },
+      showInformationMessage: async (msg, ...options) => { notices.push(msg); host.options = options; return host.choice; },
+      onDidChangeWindowState: cb => { host.focus = () => cb({ focused: true }); }, showTextDocument: noop, showWarningMessage: msg => notices.push(msg),
       activeTextEditor: { document: { uri: { scheme: 'untitled' }, getText: () => assert.fail('Read virtual editor') } } },
     Uri: { file: f => f, joinPath: (_, f) => f }, ViewColumn: { Four: 4 }
   };
   const deps = {
     vscode, 'node:process': { platform },
-    '../../core/settings/settings-manager': { SettingManager: { readConfig: () => ({ includeInIG: { examples } }) } },
+    '../../core/settings/settings-manager': { SettingManager: { readConfig: () => host.config ? host.config() : ({ includeInIG: { examples } }) } },
     '../../core/gofsh': {
       resolveGoFsh: async () => { calls.push('resolve'); return host.installed ? { command: 'node', args: ['gofsh.js'] } : undefined; },
-      probeGoFsh: async () => true, examplePath, exampleRevision,
+      probeGoFsh: async () => true, examplePath, exampleRevision, saveProjectFile,
       generateExample: async (_, json) => { calls.push(json); if (host.fail) throw new Error('confidential'); return 'new'; },
       saveExample: async (_, file) => { calls.push(file); return true; }
     }
@@ -166,6 +181,226 @@ function host(t, platform = process.platform) {
   return host;
 }
 
+function reviewHost(t) {
+  const h = host(t);
+  const files = exampleFiles(h.root, 'Patient-synthetic');
+  h.config = () => fs.existsSync(files.config) ? load(fs.readFileSync(files.config, 'utf8')) : undefined;
+  h.workspace.isTrusted = true;
+  h.gofsh.saveExample = saveExample;
+  h.gofsh.convertResource = async (_, json, launch) => {
+    assert.equal(await launch(), true);
+    h.calls.push(json);
+    if (h.fail) throw new Error('confidential');
+    return 'Instance: synthetic\nInstanceOf: Patient\nUsage: #example\n';
+  };
+  h.vscode.window.showInputBox = async options => {
+    h.prompts = (h.prompts || 0) + 1;
+    return options.value;
+  };
+  h.refresh();
+  h.add = () => h.api.convertFhirToFshCommand(h.result);
+  return Object.assign(h, {json: files.json, review: files.review, configFile: files.config});
+}
+
+test('standalone conversion opens an untitled buffer even without an IG config or FSH extension', async t => {
+  const h = reviewHost(t);
+  let preview;
+  h.workspace.openTextDocument = async options => { preview = options; return options; };
+  await h.api.convertToFshCommand(h.result);
+  assert.match(preview.content, /InstanceOf: Patient/);
+  assert.equal(preview.language, 'plaintext');
+  assert.deepEqual(fs.readdirSync(h.root), ['result.json']);
+  h.workspace.isTrusted = false;
+  preview = undefined;
+  await h.api.convertToFshCommand(h.result);
+  assert.equal(preview, undefined);
+});
+
+test('first use preserves the original resource bytes and reuses the input mapping after another transformation', async t => {
+  const h = reviewHost(t);
+  const raw = '\uFEFF{\r\n "resourceType":"Patient", "id":"synthetic", "invalidField":1.2300\r\n}\r\n';
+  fs.writeFileSync(h.result.fsPath, raw);
+  await h.transform();
+  await h.add();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), raw);
+  assert.match(fs.readFileSync(h.review, 'utf8'), /Review only[\s\S]+InstanceOf: Patient/);
+  assert.equal(fs.existsSync(path.join(h.root, 'input/fsh')), false);
+  const config = h.config().includeInIG.examples;
+  assert.equal(config.autoGenerateOnTransform, false);
+  assert.deepEqual(config.generateExampleFrom, [{input:'sample.hl7', exampleName:'Patient-synthetic'}]);
+  h.result.fsPath = path.join(h.root, 'another-result.json');
+  fs.writeFileSync(h.result.fsPath, resource);
+  await h.transform();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), raw);
+  await h.add();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), resource);
+  assert.equal(h.prompts, 1);
+  assert.deepEqual(h.config().includeInIG.examples, config);
+});
+
+test('JSON stays authoritative even if GoFSH cannot render it, with an explicit stale review warning', async t => {
+  const h = reviewHost(t);
+  h.fail = true;
+  await h.add();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), resource);
+  assert.equal(fs.existsSync(h.review), false);
+  assert.equal(h.config().includeInIG.examples.generateExampleFrom[0].input, 'result.json');
+  assert.match(h.notices.join(' '), /missing/);
+  assert.doesNotMatch(h.notices.join(' '), /confidential|synthetic/);
+  h.fail = false;
+  await h.add();
+  const previous = fs.readFileSync(h.review, 'utf8');
+  h.fail = true;
+  fs.writeFileSync(h.result.fsPath, resource + '\n');
+  await h.add();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), resource + '\n');
+  assert.equal(fs.readFileSync(h.review, 'utf8'), previous);
+  assert.match(h.notices.at(-1), /out of date/);
+});
+
+test('setting up review mappings retains comments, line endings, legacy links and automatic settings', async t => {
+  const h = reviewHost(t);
+  const raw = '# retain me\r\nflc:\r\n  enabled: true\r\nincludeInIG:\r\n  examples:\r\n    enabled: true\r\n    autoGenerateOnTransform: true\r\n    generateExampleFrom:\r\n      - input: other.json # keep\r\n        output: Other.fsh\r\n';
+  fs.writeFileSync(h.configFile, raw);
+  await h.transform();
+  await h.add();
+  assert.ok(fs.readFileSync(h.configFile, 'utf8').endsWith('      - input: other.json # keep\r\n        output: Other.fsh\r\n'));
+  assert.ok(fs.readFileSync(h.configFile, 'utf8').startsWith('# retain me\r\n'));
+  assert.equal(h.config().includeInIG.examples.generateExampleFrom.length, 2);
+  fs.writeFileSync(h.result.fsPath, resource + '\n');
+  await h.transform();
+  assert.equal(fs.readFileSync(h.json, 'utf8'), resource + '\n');
+});
+
+test('first use also handles missing blocks, empty lists and strict JSON configs and refuses unsafe edits', () => {
+  for (const raw of ['# comment\n', 'flc:\n  enabled: true\n', 'includeInIG:\n  other: 1\n',
+    'includeInIG:\n  examples:\n    enabled: true\n', 'includeInIG:\n  examples:\n    enabled: true\n    generateExampleFrom: []\n',
+    '{"includeInIG":{"examples":{"enabled":true,"generateExampleFrom":[]}}}']) {
+    const result = load(withExample(raw, 'a # b.json', 'Example-1'));
+    assert.equal(result.includeInIG.examples.generateExampleFrom[0].input, 'a # b.json');
+  }
+  for (const raw of ['[bad', 'includeInIG:\n  examples:\n    enabled: false\n', 'unrelated: [', 'flc: 1\nflc: 2']) {
+    assert.throws(() => withExample(raw, 'data.json', 'Example-1'));
+  }
+  assert.throws(() => withExample('', '../data.json', 'Example-1'));
+  assert.throws(() => withExample('', 'data.json', '../escape'));
+});
+
+for (const state of ['cancel', 'dirty config', 'concurrent config', 'same identity', 'existing review', 'linked examples', 'lost trust', 'edited resource']) {
+  test('Add as an example refuses unsafe setup: ' + state, async t => {
+    const h = reviewHost(t);
+    const outside = temp(t);
+    if (state === 'cancel') h.vscode.window.showInputBox = async () => undefined;
+    if (state === 'dirty config') h.workspace.textDocuments.push({ uri: {scheme:'file', fsPath:h.configFile}, isDirty:true });
+    if (state === 'same identity') {
+      fs.mkdirSync(path.dirname(h.json), {recursive:true});
+      fs.writeFileSync(path.join(path.dirname(h.json), 'other.json'), resource);
+    }
+    if (state === 'linked examples') {
+      fs.mkdirSync(path.join(h.root, 'input'));
+      fs.symlinkSync(outside, path.dirname(h.json), 'junction');
+    }
+    if (state === 'existing review') {
+      fs.mkdirSync(path.dirname(h.review), {recursive:true});
+      fs.writeFileSync(h.review, 'mine');
+    }
+    h.gofsh.convertResource = async () => {
+      if (state === 'concurrent config') fs.writeFileSync(h.configFile, '# mine');
+      if (state === 'lost trust') h.workspace.isTrusted = false;
+      if (state === 'edited resource') fs.writeFileSync(h.result.fsPath, resource + '\n');
+      return 'new';
+    };
+    await h.add();
+    assert.equal(fs.existsSync(h.json), false);
+    assert.deepEqual(fs.readdirSync(outside), []);
+    if (state === 'existing review') assert.equal(fs.readFileSync(h.review, 'utf8'), 'mine');
+    else assert.equal(fs.existsSync(h.review), false);
+    if (state === 'concurrent config') assert.equal(fs.readFileSync(h.configFile, 'utf8'), '# mine');
+    else assert.equal(fs.existsSync(h.configFile), false);
+  });
+}
+
+function openJson(h, content, options = {}) {
+  const document = {
+    uri: h.result, positionAt: offset => offset,
+    getText: range => content.slice(range.start, range.end),
+    ...options
+  };
+  h.vscode.window.activeTextEditor = { document };
+  h.changeEditor(h.vscode.window.activeTextEditor);
+}
+
+test('show setup once for an active saved FHIR resource after a failed check, never while checking', async t => {
+  const h = host(t);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  openJson(h, resource);
+  await tick();
+  assert.deepEqual(h.notices, [], 'untrusted');
+  h.workspace.isTrusted = true;
+  let finish;
+  h.gofsh.probeGoFsh = () => new Promise(resolve => { finish = resolve; });
+  h.refresh();
+  openJson(h, resource);
+  await tick();
+  assert.equal(h.states.at(-1)[1], false);
+  assert.deepEqual(h.notices, []);
+  h.choice = 'Open GoFSH setting';
+  finish(false);
+  await tick();
+  assert.equal(h.notices.length, 1);
+  assert.match(h.notices[0], /optional GoFSH CLI/);
+  assert.doesNotMatch(h.notices[0], /skipped|synthetic/);
+  assert.deepEqual(h.options, ['Open GoFSH setting', 'View setup guide']);
+  assert.deepEqual(h.action, ['workbench.action.openSettings', pkg.name + '.gofshPath']);
+  openJson(h, resource);
+  h.focus();
+  await tick();
+  assert.equal(h.notices.length, 1);
+});
+
+test('missing CLI hints follow editor changes and ignore unrelated, virtual and unsaved content', async t => {
+  const h = host(t);
+  h.workspace.isTrusted = true;
+  h.installed = false;
+  h.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  openJson(h, '{"nested":' + resource + '}');
+  openJson(h, resource, { isDirty: true });
+  openJson(h, resource, { uri: { scheme: 'git', fsPath: 'result.json' } });
+  openJson(h, resource, { uri: { scheme: 'file', fsPath: 'result.txt' } });
+  openJson(h, '{"name":"example"}');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.notices, []);
+  h.choice = 'View setup guide';
+  openJson(h, '{"resourceType":"Bundle","entry":[' + Array(1000).fill(resource).join(',') + ']}');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.notices.length, 1);
+  assert.equal(h.action[0], 'markdown.showPreview');
+  assert.match(h.action[1], /^readme\.md$/i);
+});
+
+test('rechecking temporarily disables commands and ignores an earlier failed probe', async t => {
+  const h = host(t);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  h.workspace.isTrusted = true;
+  openJson(h, resource);
+  h.refresh();
+  await tick();
+  assert.equal(h.states.at(-1)[1], true);
+  let finish;
+  h.gofsh.probeGoFsh = () => new Promise(resolve => { finish = resolve; });
+  h.refresh();
+  assert.equal(h.states.at(-1)[1], false);
+  await tick();
+  h.gofsh.probeGoFsh = async () => true;
+  h.refresh();
+  await tick();
+  finish(false);
+  await tick();
+  assert.equal(h.states.at(-1)[1], true);
+  assert.deepEqual(h.notices, []);
+});
+
 test('trust, enabled mappings and a working CLI control context and execution independently', async t => {
   const h = host(t);
   const run = () => h.transform();
@@ -178,7 +413,10 @@ test('trust, enabled mappings and a working CLI control context and execution in
   h.examples.enabled = false;
   h.refresh();
   await run();
-  assert.deepEqual(h.calls, []);
+  await tick();
+  assert.deepEqual(h.calls, ['resolve'], 'probe the CLI for manual actions without triggering an automatic conversion');
+  assert.equal(h.states.at(-1)[1], true);
+  h.calls.length = 0;
   h.examples.enabled = true;
   assert.deepEqual(h.notices, []);
   h.installed = false;
@@ -330,7 +568,8 @@ test('a late GoFSH conversion cannot overwrite a newer generation for the same o
     await older;
   }
   assert.equal(fs.readFileSync(output, 'utf8'), 'Instance: Newer');
-  assert.deepEqual(h.notices, []);
+  assert.equal(h.notices.length, 1);
+  assert.match(h.notices[0], /FSH-only mapping/);
 });
 
 for (const edit of ['unsaved', 'saved']) {

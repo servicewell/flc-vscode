@@ -2,7 +2,7 @@
 	"name": "vscode-fhir-liquid-converter",
 	"publisher": "servicewell",
 	"displayName": "FLC for VS Code",
-	"description": "FLC for VS Code (FHIR Liquid Converter) transforms HL7v2, C-CDA, XML and JSON with Liquid templates and validates FHIR R4 resources.",
+	"description": "Transform HL7v2, C-CDA, XML and JSON into FHIR R4 resources, compare results and validate against local profiles.",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
@@ -18,24 +18,25 @@
 	},
 	"enabledProposedApi": true,
 	"categories": [
-		"Azure",
-		"Other"
+		"Programming Languages",
+		"Linters"
 	],
 	"keywords": [
 		"FLC",
-		"Azure",
-		"Azure API for FHIR",
-		"Azure FHIR Service",
-		"Converter",
 		"FHIR",
-		"FHIR Server for Azure",
-		"FHIR Service",
-		"Healthcare",
+		"FHIR R4",
 		"HL7v2",
 		"C-CDA",
-		"Liquid"
+		"XML",
+		"JSON",
+		"FSH",
+		"Data transformation",
+		"Validation",
+		"Healthcare"
 	],
 	"activationEvents": [
+		"onLanguage:json",
+		"onLanguage:jsonc",
 		"onCommand:vscode-fhir-liquid-converter.convert",
 		"onCommand:vscode-fhir-liquid-converter.convertWithProfileValidation",
 		"onCommand:vscode-fhir-liquid-converter.convertWithoutSyntaxValidation",
@@ -104,15 +105,20 @@
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.convertWithoutValidation",
-				"title": "FHIR Liquid Converter: Convert data without validation"
+				"title": "FLC: Convert data without validation"
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.batchConvert",
 				"title": "FLC: Batch convert folder"
 			},
 			{
+				"command": "vscode-fhir-liquid-converter.convertToFsh",
+				"title": "FLC: Convert to FSH",
+				"enablement": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted"
+			},
+			{
 				"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-				"title": "FLC: Generate IG example (FSH)",
+				"title": "FLC: Add as an example",
 				"enablement": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted"
 			},
 			{
@@ -145,8 +151,12 @@
 					"when": "false"
 				},
 				{
+					"command": "vscode-fhir-liquid-converter.convertToFsh",
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+				},
+				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				}
 			],
 			"explorer/context": [
@@ -155,9 +165,14 @@
 					"group": "1_converter"
 				},
 				{
+					"command": "vscode-fhir-liquid-converter.convertToFsh",
+					"group": "1_converter@1",
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+				},
+				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-					"group": "1_converter",
-					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+					"group": "1_converter@2",
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				},
 				{
 					"command": "vscode-fhir-liquid-converter.batchConvert",
@@ -181,9 +196,14 @@
 					"group": "1_converter"
 				},
 				{
+					"command": "vscode-fhir-liquid-converter.convertToFsh",
+					"group": "1_converter@1",
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+				},
+				{
 					"command": "vscode-fhir-liquid-converter.convertFhirToFsh",
-					"group": "1_converter",
-					"when": "vscode-fhir-liquid-converter.gofshAvailable && isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
+					"group": "1_converter@2",
+					"when": "isWorkspaceTrusted && resourceScheme == file && resourceExtname == .json"
 				}
 			],
 			"vscode-fhir-liquid-converter.converterSubmenu": [
@@ -209,7 +229,7 @@
 		],
 		"configuration": {
 			"type": "object",
-			"title": "FHIR Liquid Converter",
+			"title": "FLC for VS Code",
 			"properties": {
 				"vscode-fhir-liquid-converter.enableDiffView": {
 					"type": "boolean",
@@ -245,7 +265,7 @@
 					"type": "string",
 					"scope": "machine",
 					"default": "",
-					"description": "Absolute path to the optional GoFSH CLI for IG examples. Leave empty to search PATH on the extension host. Requires a trusted workspace."
+					"description": "Absolute path to the optional GoFSH CLI for FSH conversion and IG example reviews. Leave empty to search PATH on the extension host. Requires a trusted workspace."
 				}
 			}
 		}

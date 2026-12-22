@@ -321,6 +321,8 @@ test('the language client sends the same default and relative roots as conversio
     vscode: { workspace },
     'vscode-languageclient': { TransportKind: {}, LanguageClient: class {
       constructor(id, title, server, options) {
+        assert.equal(id, 'vscode-fhir-liquid-converter.languageServer');
+        assert.equal(title, 'FLC Language Server');
         assert.equal(server.run.module, path.join('server', 'out', 'server.bundle.js'));
         assert.equal(server.debug.module, server.run.module);
         this.options = options;
@@ -351,7 +353,14 @@ function extensionFixture(eager = false, root) {
   };
   const ext = load('client/out/extension.js', {
     vscode: {
-      window: { createOutputChannel: () => ({ appendLine() {} }), showWarningMessage() {} },
+      window: {
+        createOutputChannel(name) {
+          state.channel = name;
+          state.lines = [];
+          return { name, appendLine: line => state.lines.push(line) };
+        },
+        showWarningMessage() {}
+      },
       workspace: {
         workspaceFolders: root ? [{ uri: { fsPath: root } }] : undefined,
         findFiles: async () => eager ? ['example.liquid'] : [],
@@ -394,6 +403,28 @@ function extensionFixture(eager = false, root) {
   });
   return Object.assign(state, { activate: () => ext.activate(context), deactivate: () => ext.deactivate() });
 }
+
+test('FLC listing describes language tools and diagnostics without legacy branding', () => {
+  const pkg = require('../package.json');
+  assert.equal(pkg.publisher + '.' + pkg.name, 'servicewell.vscode-fhir-liquid-converter');
+  assert.deepEqual(pkg.categories, ['Programming Languages', 'Linters']);
+  assert.doesNotMatch([pkg.description, ...pkg.keywords].join(' '), /azure|liquid/i);
+  assert.equal(pkg.contributes.configuration.title, pkg.displayName);
+  for (const command of pkg.contributes.commands) assert.doesNotMatch(command.title, /FHIR Liquid Converter/i);
+});
+
+test('converter output uses the extension display name throughout startup', async () => {
+  const { displayName } = require('../package.json');
+  const f = extensionFixture(true, __dirname);
+  f.configured = __dirname;
+  await f.activate();
+  assert.equal(f.channel, displayName);
+  assert.deepEqual(f.lines, [`${displayName} starting up...`, `✅ ${displayName} is ready.`]);
+  const missing = path.join(__dirname, 'missing-templates');
+  await f.changeFolder(missing);
+  assert.equal(f.lines.at(-1), `${displayName}: Could not find template folder at ${missing}.`);
+  await f.deactivate();
+});
 
 test('standalone template roots take precedence and only an empty setting selects the IG folder', async t => {
   const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'FLC standalone & test '));

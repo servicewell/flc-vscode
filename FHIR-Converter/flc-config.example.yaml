@@ -42,7 +42,7 @@ includeInIG:
     # Allows this block to be disabled in production pipelines if needed
 
     autoGenerateOnTransform: false
-    # Set true to generate FSH examples automatically after a successful transformation.
+    # Set true to update mapped examples automatically after a successful transformation.
     # Requires an external GoFSH CLI, a trusted workspace and a FHIR JSON result.
 
     outputExamplesFolder: input/fsh/examples
@@ -63,6 +63,10 @@ includeInIG:
     # you must resolve the conflict manually or harmonize references across bundles.
 
     generateExampleFrom:
+      # Use exampleName for original JSON in input/examples and review-only FSH in review/fsh.
+      # Use a distinct input for each mapping. The output entries below are FSH-only.
+      # - input: input/flc/sampledata/AnotherPatient.json
+      #   exampleName: Patient-synthetic
       - input: input/flc/sampledata/ExamplePatient.json
         output: Example-Patient.fsh
         title: Patient example

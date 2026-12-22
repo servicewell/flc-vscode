@@ -7,6 +7,7 @@ const temp = process.platform === 'darwin' ? (process.env.RUNNER_TEMP || '/tmp')
 const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(temp, 'flc-')));
 const workspace = path.join(dir, 'Synthetic & test');
 const standalone = process.argv.includes('--standalone');
+const jsonOnly = process.argv.includes('--json-only');
 const templates = standalone ? workspace : path.join(workspace, 'input/flc/templates');
 const project = standalone ? path.join(dir, 'standalone.code-workspace') : workspace;
 fs.mkdirSync(templates, { recursive: true });
@@ -16,13 +17,18 @@ if (standalone) {
         settings: { 'vscode-fhir-liquid-converter.templateFolder': templates },
     }));
 }
-fs.writeFileSync(path.join(templates, 'metadata.json'), '{"type":"json"}');
-fs.writeFileSync(path.join(templates, 'patient.liquid'), '{"resourceType":"Patient","id":"{{ msg.key }}","active":false}');
-fs.writeFileSync(path.join(workspace, 'sample.json'), '{"key":"synthetic"}');
-const cli = process.argv.includes('--gofsh');
+if (jsonOnly) {
+    fs.writeFileSync(path.join(workspace, 'before.json'), '{"resourceType":"Patient","id":"synthetic","active":true}');
+    fs.writeFileSync(path.join(workspace, 'result.json'), '{"resourceType":"Patient","id":"synthetic","active":false}');
+} else {
+    fs.writeFileSync(path.join(templates, 'metadata.json'), '{"type":"json"}');
+    fs.writeFileSync(path.join(templates, 'patient.liquid'), '{"resourceType":"Patient","id":"{{ msg.key }}","active":false}');
+    fs.writeFileSync(path.join(workspace, 'sample.json'), '{"key":"synthetic"}');
+}
+const cli = jsonOnly || process.argv.includes('--gofsh');
 const profile = path.join(dir, 'profile');
 // Exercise an enabled mapping even when the optional tooling is absent.
-if (!standalone) {
+if (!standalone && !jsonOnly) {
     fs.writeFileSync(path.join(workspace, 'flc-config.yaml'), JSON.stringify({
         includeInIG: { examples: {
             enabled: true, autoGenerateOnTransform: true, outputExamplesFolder: 'input/fsh/examples',
@@ -47,7 +53,8 @@ runTests({
     // The disposable macOS runner supplies a fresh home. Preserve its native host environment.
     extensionTestsEnv: {
         ...(process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true' ? {} : { HOME: dir, USERPROFILE: dir }),
-        FLC_EXPECT_EXAMPLE: cli ? 'yes' : 'no'
+        FLC_EXPECT_EXAMPLE: cli ? 'yes' : 'no',
+        FLC_TEST_JSON_ONLY: jsonOnly ? 'yes' : 'no'
     },
     extensionDevelopmentPath: path.resolve(process.argv[2]),
     extensionTestsPath: require.resolve('./packaged.cjs'),

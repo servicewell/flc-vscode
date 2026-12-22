@@ -9,9 +9,9 @@ metadata:
 
 # Write FLC Liquid
 
-[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/4ad9288ed68e95af1654bc9ea82950e163264681/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/4ad9288ed68e95af1654bc9ea82950e163264681/docs/liquid-reference.json)
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/ca799712ba2b61e07fa3787606493f53fc7705ed/docs/liquid-reference.json)
 
-Check syntax and host restrictions before proposing a mapping. Treat `is_nan` as unsupported in Engine 1.0.0. A value passing through unchanged can look like a successful filter.
+Check syntax and host restrictions before proposing a mapping. Use `is_nan` for nonnumeric input in the corrected 1.0.0 candidate. Test empty, missing, nonfinite and locale-specific strings. Preserve historical `is_na_n` where a mapping relies on it. Earlier builds could pass the input through unchanged for `is_nan`.
 
 - Read the source contract, `metadata.json` and an actual synthetic fixture first. Input is bound to `msg`. For JSON use `msg.patient.id`, `msg["key with spaces"]`, and `for row in msg.rows`. Preserve arrays, Boolean types and numeric types from the contract. XML, C-CDA and HL7v2 expose different parsed shapes.
 - Use standard Liquid `assign`, `if`, `for`, `capture`, `include`, `slice` and `default` where supported by DotLiquid. Treat `nil`, a blank string, zero and `false` deliberately. Use explicit Boolean checks when `false` is meaningful and guard optional fields before emitting their entire JSON property.

@@ -1,5 +1,8 @@
 ## 1.5.0
 
+- Check templates that use `is_nan`. It now returns a Boolean for nonnumeric or nonfinite input. The historical `is_na_n` keeps its previous behavior.
+- Review network permissions before running existing templates. The bundled Engine now binds one or two pre-encoded values to a relative terminology GET request. Previous argument failures can become outbound calls.
+
 - Preview the shared Liquid Language Reference, a synthetic first conversion and clearer boundaries for local profile checks and terminology.
 - Use the FLC display name in the Output channel. List Programming Languages and Linters. Center the original artwork on a transparent square.
 

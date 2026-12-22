@@ -45,7 +45,7 @@ function Assert-Bytes([string] $Name, [string] $Source) {
 }
 
 $tool = 'Microsoft.Health.Fhir.Liquid.Converter.Tool'
-if ((git -C $EngineRoot rev-parse HEAD) -cne 'fa409b6722beea27a30754d13189dab4c559a769' -or
+if ((git -C $EngineRoot rev-parse HEAD) -cne '9277dd873db891f520b647ab6191ab5a44d065e7' -or
     (git -C $EngineRoot status --porcelain)) { throw 'Unexpected Engine source' }
 Assert-Graph cli "$EngineRoot/src/$tool/obj/project.assets.json"
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
@@ -74,7 +74,7 @@ try {
     foreach ($file in 'LICENSE','NOTICE','LICENSE-MICROSOFT.txt') { Assert-Bytes "$prefix$file" "$EngineRoot/$file" }
     Assert-Bytes "${prefix}THIRD-PARTY-NOTICES.txt" "$EngineRoot/src/$tool/THIRD-PARTY-NOTICES.txt"
     $deps = (Read-Entry "$prefix$tool.deps.json" | ConvertFrom-Json -AsHashtable).libraries
-    if (!$deps.Contains("$tool/1.0.0") -or !$deps.Contains('Servicewell.Fhir.Liquid.Converter/1.0.0')) {
+    if (!$deps.Contains("$tool/1.0.0") -or !$deps.Contains('Servicewell.FLC.Engine/1.0.0')) {
         throw 'Unexpected CLI or Engine'
     }
     $skills = 'extension/agent-skills'

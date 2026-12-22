@@ -7,7 +7,7 @@ const read = suffix => JSON.parse(fs.readFileSync(path.join(root, tool + suffix)
 const runtime = read('.runtimeconfig.json').runtimeOptions;
 const versions = /^10\.0\.(\d+)$/.exec(runtime.framework?.version);
 const packages = Object.keys(read('.deps.json').libraries);
-if (!packages.includes(tool + '/1.0.0') || !packages.includes('Servicewell.Fhir.Liquid.Converter/1.0.0') ||
+if (!packages.includes(tool + '/1.0.0') || !packages.includes('Servicewell.FLC.Engine/1.0.0') ||
     runtime.tfm !== 'net10.0' || !versions || Number(versions[1]) < 16 ||
     packages.some(id => /^(System\.Text\.(Json|RegularExpressions)|Microsoft\.Data\.Sql.*|Azure\..*)\//i.test(id)) ||
     fs.readdirSync(root).some(name => /^System\.Text\.(Json|RegularExpressions)\.dll$/i.test(name))) {

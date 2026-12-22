@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)] [string] $EngineRoot, [Parameter(Mandatory)] [string] $Output)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$revision = 'fa409b6722beea27a30754d13189dab4c559a769'
+$revision = '9277dd873db891f520b647ab6191ab5a44d065e7'
 $engine = (Resolve-Path -LiteralPath $EngineRoot).Path
 if ((git -C $engine rev-parse HEAD) -ne $revision -or (git -C $engine status --porcelain)) {
     throw "Use a clean Engine checkout at $revision"
@@ -18,7 +18,7 @@ try {
     $stage = [IO.Directory]::CreateTempSubdirectory('flc-tool-').FullName
     dotnet publish "$engine/src/$tool" --no-restore -c Release -o "$stage/publish" -p:UseAppHost=false
     dotnet pack "$engine/src/$tool" --no-restore -c Release -o $stage
-    $package = "$stage/Servicewell.Fhir.Liquid.Converter.Tool.1.0.0.nupkg"
+    $package = "$stage/Servicewell.FLC.Cli.1.0.0.nupkg"
     & "$engine/build/Test-RuntimePackage.ps1" -Archive $package -Assets "$engine/src/$tool/obj/project.assets.json" -Prefix tools/net10.0/any/ -Name $tool -Published "$stage/publish"
     [IO.Compression.ZipFile]::ExtractToDirectory($package, "$stage/unpacked")
     New-Item -ItemType Directory client/engine | Out-Null

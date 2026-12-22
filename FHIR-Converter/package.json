@@ -2,7 +2,7 @@
 	"name": "vscode-fhir-liquid-converter",
 	"publisher": "servicewell",
 	"displayName": "FLC for VS Code",
-	"description": "Enables the conversion of legacy formatted health data to FHIR, expanding the use cases for health data and enabling interoperability.",
+	"description": "FLC for VS Code (FHIR Liquid Converter) transforms HL7v2, C-CDA, XML and JSON with Liquid templates and validates FHIR R4 resources.",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
@@ -22,6 +22,7 @@
 		"Other"
 	],
 	"keywords": [
+		"FLC",
 		"Azure",
 		"Azure API for FHIR",
 		"Azure FHIR Service",

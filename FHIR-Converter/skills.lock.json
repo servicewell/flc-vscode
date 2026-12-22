@@ -1,14 +1,14 @@
 {
   "repo": "servicewell/flc-mcp",
-  "commit": "6adccce94b45487f9dd5998342f472e299f0da3b",
+  "commit": "549fff9dbdcdcabec4c3d82b2a522d6c55cb800c",
   "files": {
-    "flc-liquid/SKILL.md": "386c96e31948fa0b97a0860ca6ba318fd32b69e5b7ebd6b2d97546d7e75678e4",
-    "flc-liquid/references/engine.md": "7e3ebd1c470ad1c89ce2b6b035379aba4f1ea895b3d7bc139585a1829e27b271",
-    "flc-packaging/SKILL.md": "ef505848b7a2ca0fa1ca46b5aeca95a7fdf88128fd7c18fc81259bc5b345b6d2",
-    "flc-packaging/references/runtime.md": "a6640d5b6243f721608b26b98e0f5e8cc5d7323692e98f0a0e957ddd81a9524b",
-    "flc-project-setup/SKILL.md": "9e3c4752fc1d6f3b34406ce1186eb67132db8325085081c51f8d267f92c87cd3",
-    "flc-structuremap/SKILL.md": "faf27532c107f2c0662c0874ca5b0d797d90ddf95863120339a841570b12a422",
-    "flc-terminology/SKILL.md": "4ab9659fe5e8faffb0945174eca796b4b08dcc9737345dd33cf9adc65dce641f",
-    "flc-testing/SKILL.md": "2bc3161c168e2fa64494408f41a9bafe50cede772772e564b660d01a5710fa55"
+    "flc-liquid/SKILL.md": "867bb79e9e7bea96091cabe5fa7b10789be5126b029bb9d7d011ed6fd7e2d578",
+    "flc-liquid/references/engine.md": "3e82ba18b68f4fc4811a9110f2021abd9d2f31e63e6a4eceb34b26dfeba98124",
+    "flc-packaging/SKILL.md": "21a54639e076f44e2e536b71879a3189ff41d46863c3c9865ce69c4c15cd47f5",
+    "flc-packaging/references/runtime.md": "0c819567482afa0cdb27fecd3b34d8ebd329c9966d44c066d27b6c0112d36c32",
+    "flc-project-setup/SKILL.md": "ee0e515c80f296de9c3be9b132a97e6782fe0ccf7d4ff82319ecb6f9b01dcc60",
+    "flc-structuremap/SKILL.md": "d44efbb39775960edcd6cef23131a6626c9b374a51728308ec621908f738b989",
+    "flc-terminology/SKILL.md": "011fdba559d6f03d1bbcf01f71c2db9800513786b678ffc74fecb907d7d1505f",
+    "flc-testing/SKILL.md": "c8ca858dc2ee57abc45ee38f5b6ab78ae8057445ea3459561973e983a8cf57fb"
   }
 }

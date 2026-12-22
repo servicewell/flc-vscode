@@ -45,7 +45,7 @@ function Assert-Bytes([string] $Name, [string] $Source) {
 }
 
 $tool = 'Microsoft.Health.Fhir.Liquid.Converter.Tool'
-if ((git -C $EngineRoot rev-parse HEAD) -cne '9277dd873db891f520b647ab6191ab5a44d065e7' -or
+if ((git -C $EngineRoot rev-parse HEAD) -cne 'ec2c607330f96ec066b9639ffef8475a986ad17a' -or
     (git -C $EngineRoot status --porcelain)) { throw 'Unexpected Engine source' }
 Assert-Graph cli "$EngineRoot/src/$tool/obj/project.assets.json"
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
@@ -80,7 +80,7 @@ try {
     $skills = 'extension/agent-skills'
     $lockPath = 'FHIR-Converter/skills.lock.json'
     $lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json -AsHashtable
-    if ($lock.repo -cne 'servicewell/flc-mcp' -or $lock.commit -cne '6adccce94b45487f9dd5998342f472e299f0da3b' -or
+    if ($lock.repo -cne 'servicewell/flc-mcp' -or $lock.commit -cne '549fff9dbdcdcabec4c3d82b2a522d6c55cb800c' -or
         $lock.files.Count -ne 8) { throw 'Unreviewed Skills revision' }
     foreach ($path in $lock.files.Keys) {
         $stream = $zip.GetEntry("$skills/$path").Open()

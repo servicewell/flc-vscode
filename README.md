@@ -2,22 +2,53 @@
 
 **FLC — Open Source Data Transformation Engine**
 
-*Develop with AI. Execute anywhere.* An Open Source initiative by Service Well.
+**Develop with AI. Execute anywhere.**
 
-Transform HL7v2, C-CDA, XML and JSON into FHIR R4 resources. FLC for VS Code includes [FLC Engine](https://github.com/servicewell/flc-engine) and supports standalone workspaces and FHIR Implementation Guides.
+**An open source initiative by Service Well.**
 
-Service Well AB maintains this fork of the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter).
+Transform HL7v2, C-CDA, XML and JSON with Liquid templates. Compare the output side by side and check FHIR R4 resources against locally cached profiles. FLC for VS Code 1.5.0 is a **Preview**. It bundles FLC CLI and FLC Engine 1.0.0.
 
 ## Getting Started
 
-1. Install desktop VS Code 1.106.3 or later and the **.NET 10 runtime** (Microsoft.NETCore.App 10.0.16 or a later 10.0 patch) on the machine that runs the extension. Check `dotnet --list-runtimes` there. VS Code supplies the Node.js 22+ extension host.
-2. Install **FLC for VS Code**. If you have a VSIX, use **Extensions: Install from VSIX…** in the Command Palette.
-3. Run **FLC: Create or Configure Workspace**. Choose **Transformation workspace** for a standalone project, then select your template folder (including `metadata.json`), data folder and a new workspace file. For a FHIR Implementation Guide (IG), choose **FHIR IG folder** or **FHIR IG workspace file** and select the IG root in a trusted workspace.
-4. In Explorer, right-click a `.liquid` file and choose **FLC: Select as template**. Right-click a synthetic input and choose **FLC: Select as data**. Run **FLC: Convert → Default** or press `Ctrl+R`. Look for the result in `flc-generated/`.
+Use desktop VS Code 1.106.3 or later in the supported 1.x line. Install the .NET 10 runtime on the machine that runs the extension. Check `dotnet --list-runtimes` for Microsoft.NETCore.App 10.0.16 or a later 10.0 patch. You can complete this example without a separate CLI, AI client, GoFSH installation or cloud account. On Linux, avoid a literal dollar sign in workspace paths.
 
-FLC bundles the converter CLI and Engine, Liquid language support and local FHIR R4 profile validation. You can run the steps above without a separate FLC installation, FSH tooling or an AI assistant. On Linux, avoid a literal dollar sign in workspace paths.
+### Try a transformation
 
-For an IG, put templates and their `metadata.json` in `input/flc/templates/` and sample data in `input/flc/sampledata/`. Keep the IG root first in a saved workspace. You can also open a folder directly without adding recommendations. Use **With profile validation** to check FHIR R4 profiles in your local package cache. See the [extension guide](FHIR-Converter/README.md) for batch conversion and settings.
+1. Install the reviewed VSIX with **Extensions: Install from VSIX…**. In a new folder, create `templates` and `inputs`.
+2. Save `{"type":"json"}` in `templates/metadata.json` and `{"key":"DEMO-1","active":false}` in `inputs/example.json`.
+3. Save this template as `templates/Patient.liquid`.
+
+```liquid
+{
+  "resourceType": "Patient",
+  "id": {{ msg.key | downcase | to_json_string }},
+  "active": {% if msg.active %}true{% else %}false{% endif %}
+}
+```
+
+4. Run **FLC: Create or Configure Workspace**. Choose **Transformation workspace**, select the two folders and save a new workspace file.
+5. In Explorer, right-click `Patient.liquid` and choose **FLC: Select as template**. Right-click `example.json` and choose **FLC: Select as data**. Choose **FLC: Convert → Default** or press `Ctrl+R`.
+6. Open the result in `flc-generated/`. Check that the ID is `demo-1` and `active` is the Boolean `false`. Change the synthetic ID and convert again to compare outputs.
+
+### Upgrading from 1.4.x
+
+Install the reviewed VSIX over your existing extension. The extension ID `servicewell.vscode-fhir-liquid-converter`, setting keys and command IDs remain stable. Update any pinned VSIX path in a development container. Check the extension host runtime and any custom engine directory before converting. Test an existing mapping on a copy and compare the result. Review batch and example writes before committing generated files.
+
+## Work with a FHIR Implementation Guide
+
+In a trusted workspace, choose **FHIR IG folder** or **FHIR IG workspace file** during setup. Keep the IG root first. Put `metadata.json` and templates in `input/flc/templates/` and synthetic inputs in `input/flc/sampledata/`. Opening a folder directly skips setup recommendations.
+
+Use Liquid diagnostics, the FLC Output channel and the result comparison to investigate a mapping. FLC does not provide breakpoint debugging or execute FHIR Mapping Language (FML). A StructureMap binding to Liquid is a separate convention.
+
+## Liquid Language Reference
+
+Use the [shared FLC Engine 1.0.0 reference](https://github.com/servicewell/flc-engine/blob/4ad9288ed68e95af1654bc9ea82950e163264681/docs/Liquid-Language-Reference.md) and its [machine-readable index](https://raw.githubusercontent.com/servicewell/flc-engine/4ad9288ed68e95af1654bc9ea82950e163264681/docs/liquid-reference.json) for tested examples and limitations.
+
+- [Standard Liquid](https://shopify.github.io/liquid/) covers variables, conditions, loops and filters. Check compatibility with DotLiquid 2.2.580.
+- [Microsoft FHIR Converter](https://github.com/microsoft/FHIR-Converter/blob/066edf0818c490e2737bc68466a1e2af5b796c0f/docs/Filters-and-Tags.md) adds converter filters and tags, including JSON escaping and snippet evaluation.
+- [Service Well extensions](https://github.com/servicewell/flc-engine/blob/9277dd873db891f520b647ab6191ab5a44d065e7/src/Microsoft.Health.Fhir.Liquid.Converter/Filters/FhirTerminologyServiceFilters.cs) include a FHIR GET filter. Use only a reviewed base URL and a fixed relative request. The 1.0.0 CLI failed to bind extra positional strings. FLC MCP disables network terminology.
+
+Start with local code tables. YAML declarations do not install terminology packages or run live validation. An external FHIR service such as Ontoserver needs its own authorization and interoperability test. Never send confidential input to an external service.
 
 ## Optional Companion Tools
 
@@ -26,7 +57,7 @@ For an IG, put templates and their `metadata.json` in `input/flc/templates/` and
 | Author FSH or convert manually between FHIR JSON and FSH | For IG development, we recommend HL7’s [FSH Language Support](https://marketplace.visualstudio.com/items?itemName=FHIR-Shorthand.vscode-fsh) (`FHIR-Shorthand.vscode-fsh`). Its context menu provides **FHIR to FSH** and **FSH to FHIR JSON**. |
 | Review or add a FHIR JSON example | With an external GoFSH CLI, choose **FLC: Convert to FSH** for a preview or **FLC: Add as an example** for original JSON and review FSH. Read the security note below before enabling this. |
 | Give a coding assistant project guidance | Six **Agent Skills** are bundled for optional use. In Explorer, choose **AI Assistance → Install Skills**, review the preview and apply only the changes you want. |
-| Run transformations from an MCP client | [FLC MCP](https://github.com/servicewell/flc-mcp) is a separate, optional local server. Follow its setup guide and configure your client explicitly. |
+| Run transformations from an MCP client | FLC MCP is a separate, optional local stdio tool. Its unpublished preview uses synthetic examples. Configure a reviewed installation explicitly. |
 
 IG setup adds a [native VS Code recommendation](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_workspace-recommended-extensions) to `.vscode/extensions.json` for a folder or `extensions.recommendations` in the selected `.code-workspace` file. Open Extensions and search for `@recommended` to decide what to install. FLC respects existing recommendations and opt-outs. Generic workspace creation adds no FHIR recommendation. FLC never installs companion extensions or executables automatically.
 
@@ -39,5 +70,7 @@ See [IG example generation](FHIR-Converter/README.md#generate-examples-for-an-ig
 See [Build and package the VSIX](FHIR-Converter/BUILDING.md) to build the extension from source. Use the [issue tracker](https://github.com/servicewell/flc-vscode/issues) to report bugs or discuss changes.
 
 ## Licenses
+
+Service Well AB maintains FLC for VS Code. It builds on the [Microsoft FHIR Converter VS Code extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools/tree/main/FHIR-Converter).
 
 Service Well AB modifications are licensed under [Apache-2.0](LICENSE). The original Microsoft code is licensed under [MIT](LICENSE-MICROSOFT). The [third-party notices](FHIR-Converter/THIRD-PARTY-NOTICES.txt) document the licenses and attributions for the dependencies redistributed in the VSIX.

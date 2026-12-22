@@ -2,7 +2,7 @@
 	"name": "vscode-fhir-liquid-converter",
 	"publisher": "servicewell",
 	"displayName": "FLC for VS Code",
-	"description": "Transform HL7v2, C-CDA, XML and JSON into FHIR R4 resources, compare results and validate against local profiles.",
+	"description": "Map HL7v2, C-CDA, XML and JSON to FHIR R4. Compare results and validate resources against local profiles in VS Code.",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
 	"preview": true,
@@ -27,12 +27,15 @@
 		"FHIR R4",
 		"HL7v2",
 		"C-CDA",
-		"XML",
 		"JSON",
+		"XML",
 		"FSH",
-		"Data transformation",
-		"Validation",
-		"Healthcare"
+		"FHIR Shorthand",
+		"Implementation Guide",
+		"data transformation",
+		"interoperability",
+		"profile validation",
+		"healthcare"
 	],
 	"activationEvents": [
 		"onLanguage:json",
@@ -127,7 +130,7 @@
 			},
 			{
 				"command": "vscode-fhir-liquid-converter.selectData",
-				"title": "FLC: Select as data (*.[hl7|ccda|json|xml])"
+				"title": "FLC: Select as data"
 			}
 		],
 		"submenus": [

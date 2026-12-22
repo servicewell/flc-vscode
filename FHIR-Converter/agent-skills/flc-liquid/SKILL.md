@@ -9,6 +9,10 @@ metadata:
 
 # Write FLC Liquid
 
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/4ad9288ed68e95af1654bc9ea82950e163264681/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/4ad9288ed68e95af1654bc9ea82950e163264681/docs/liquid-reference.json)
+
+Check syntax and host restrictions before proposing a mapping. Treat `is_nan` as unsupported in Engine 1.0.0. A value passing through unchanged can look like a successful filter.
+
 - Read the source contract, `metadata.json` and an actual synthetic fixture first. Input is bound to `msg`. For JSON use `msg.patient.id`, `msg["key with spaces"]`, and `for row in msg.rows`. Preserve arrays, Boolean types and numeric types from the contract. XML, C-CDA and HL7v2 expose different parsed shapes.
 - Use standard Liquid `assign`, `if`, `for`, `capture`, `include`, `slice` and `default` where supported by DotLiquid. Treat `nil`, a blank string, zero and `false` deliberately. Use explicit Boolean checks when `false` is meaningful and guard optional fields before emitting their entire JSON property.
 - For a present JSON string, write `"family": {{ msg.family | to_json_string }}`. The converter filter supplies the quotes and escapes the value. Inspect the raw rendered text if it fails to parse. The filter produces no text for null, so omit the optional field or explicitly emit the literal `null` if your target contract allows it.

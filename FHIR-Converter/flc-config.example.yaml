@@ -1,41 +1,7 @@
-flc:
-  enabled: true
-  # Enables the FLC engine for use within this IG context
-
-  defaultMapProfile: http://servicewell.se/StructureDefinition/LiquidStructureMap
-  # Profile used to identify which StructureMaps are intended for Liquid-based transformation
-
-  engine: liquid
-  # Specifies the transformation engine (currently only 'liquid' supported)
-
-  inputFolder: input/flc/sampledata
-  # Path to sample input files (XML or JSON) used during mapping execution
-
-  templateFolder: input/flc/templates
-  # Path to Liquid templates used to transform input data into FHIR
-
-  validateTerminology: true
-  # Enables live terminology validation and resolution via FHIR Terminology Service API
-  # Requires terminology server to support $translate, $expand, $validate-code, etc.
-
-runtime:
-  outputFolder: flc-generated
-  # Output folder for runtime-generated FHIR instances (not intended to be committed into the IG)
-
-terminology:
-  requires:
-    - package: hl7.fhir.eu.laboratory
-      version: 0.2.0
-      resources:
-        - http://hl7.eu/fhir/laboratory/ConceptMap/ConceptMap-eu-diagRptStatus2CompStatus
-        # External ConceptMap used for mapping (e.g., diagnostic report status)
-
-dependencies:
-  # Dependencies to other FLC IGs (if templates from other IGs are referenced)
-  # These must also be listed in sushi-config.yaml under 'dependencies'
-  # Example:
-  # - package: servicewell.fhir.core-flc
-
+# VS Code example for a trusted FHIR IG workspace.
+# Configure template, result and cache folders in FLC settings.
+# This example does not provision terminology or run live validation.
+# Use synthetic input and a reviewed external GoFSH CLI.
 includeInIG:
   examples:
     enabled: true
@@ -48,20 +14,7 @@ includeInIG:
     outputExamplesFolder: input/fsh/examples
     # Store .fsh files inside this workspace. Existing mapped outputs are replaced.
 
-    removeDuplicates: true
-    # Reserved for other tooling. The VS Code command converts one result at a time.
-    # This option describes deduplication of resources appearing in multiple examples,
-    # based on matching 'id' and 'resourceType'.
-    #
-    # Useful when several Bundle examples reference the same Patient, Practitioner, etc.
-    # Only one instance will be generated, and subsequent references will assume the instance exists.
-    #
-    # This avoids duplicate .fsh definitions and reduces SUSHI validation errors related to conflicts.
-    #
-    # NOTE: This only removes exact duplicates during generation.
-    # In scenarios where similar resources share IDs but differ in content,
-    # you must resolve the conflict manually or harmonize references across bundles.
-
+    # Check duplicate resource IDs manually before running SUSHI.
     generateExampleFrom:
       # Use exampleName for original JSON in input/examples and review-only FSH in review/fsh.
       # Use a distinct input for each mapping. The output entries below are FSH-only.

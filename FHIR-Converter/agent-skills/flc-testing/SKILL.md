@@ -9,6 +9,8 @@ metadata:
 
 # Test an FLC mapping
 
+Use synthetic input. Distinguish CLI rendering, local profile validation and checks against an authorized host. An external terminology check needs its own evidence.
+
 Use the installed executable or replace `flc` below with `dotnet /path/to/Microsoft.Health.Fhir.Liquid.Converter.Tool.dll`. Check `convert --help` for the exact flags supported by that build. Place output under an existing directory.
 
 ```sh

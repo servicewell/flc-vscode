@@ -1,6 +1,8 @@
 # FLC for VS Code AI Assistance
 
-[The six Skills at version 1.0.1](https://github.com/servicewell/flc-mcp/tree/6adccce94b45487f9dd5998342f472e299f0da3b/skills) are maintained in flc-mcp. The extension includes a verified snapshot for offline use. To update the snapshot, run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and skills.lock.json together. Packaging checks every digest. Users can also install [Skills independently](https://github.com/servicewell/flc-mcp/tree/6adccce94b45487f9dd5998342f472e299f0da3b/skills).
+Six FLC Agent Skills 1.0.1 and two references are bundled for offline use in `agent-skills/`. Their source is `servicewell/flc-mcp` at `549fff9dbdcdcabec4c3d82b2a522d6c55cb800c`. Maintainers with source access can run `node scripts/skills.js PATH_TO_CLEAN_FLC_MCP FULL_REVIEWED_COMMIT` from FHIR-Converter. Review the content and `skills.lock.json` together. Packaging checks every digest.
+
+[Liquid Language Reference](https://github.com/servicewell/flc-engine/blob/4ad9288ed68e95af1654bc9ea82950e163264681/docs/Liquid-Language-Reference.md) · [JSON index for assistants](https://raw.githubusercontent.com/servicewell/flc-engine/4ad9288ed68e95af1654bc9ea82950e163264681/docs/liquid-reference.json)
 
 The extension bundles six portable Agent Skills. They cover project setup, Liquid authoring, StructureMap and Library wiring, terminology, testing, and packaging. The Explorer's **AI Assistance** view shows the bundled versions and the installed versions for each open project folder.
 
@@ -32,15 +34,15 @@ Discovery paths are documented by [GitHub Copilot for VS Code](https://code.visu
 
 ## Maintain the bundled Skills
 
-Propose edits in `skills/<skill>/SKILL.md` and the relevant references in [flc-mcp](https://github.com/servicewell/flc-mcp). Follow the [Agent Skills specification](https://agentskills.io/specification). Increment the affected `metadata.version` there. After review, use the snapshot command above to update `agent-skills` and the lock file together. Engine and Server documentation remain authoritative for their respective commands and APIs.
+Propose edits in `skills/<skill>/SKILL.md` and the relevant references in `servicewell/flc-mcp`. Follow the [Agent Skills specification](https://agentskills.io/specification). Increment the affected `metadata.version` there. After review, use the snapshot command above to update `agent-skills` and the lock file together. Engine and Server documentation remain authoritative for their respective commands and APIs.
 
 Before creating a release, run `npm run test:ai-assistance`, build the VSIX and open the archive. Confirm that all six entrypoints and their reference files are present under `extension/agent-skills/`. Repeat the fresh-project assistant test when changing instructions that affect conversion or packaging.
 
 ## FLC for VS Code 1.5.0
 
-This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/9277dd873db891f520b647ab6191ab5a44d065e7/docs/CLI-migration.md) for removed commands.
+This candidate bundles `Servicewell.FLC.Cli` 1.0.0 for .NET 10. Run `flc convert` with local template and input paths. Package administration belongs to the consuming host. See [the CLI migration guide](https://github.com/servicewell/flc-engine/blob/ec2c607330f96ec066b9639ffef8475a986ad17a/docs/CLI-migration.md) for removed commands.
 
-The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, with no optional tools. A separate test checks mapped IG generation using a CLI fixture. Keep example inputs synthetic. For a separate local stdio example, see the [FLC MCP Reference Workflow](https://github.com/servicewell/flc-mcp/tree/bce2801accc583caff66cd944e10d3fd8238c58c/examples/ai-assisted-transformation) with repository access. Reading documentation through GitHub MCP or installing Skills does not run transformations.
+The packaged extension test activates a real VS Code host and verifies the identifier and Boolean value of a synthetic Patient, with no optional tools. A separate test checks mapped IG generation using a CLI fixture. Keep example inputs synthetic. The optional FLC MCP preview includes a separate synthetic stdio example. Reading documentation through GitHub MCP or installing Skills does not run transformations.
 
 ## Propose a Skill change
 

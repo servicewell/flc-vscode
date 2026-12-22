@@ -4,10 +4,12 @@ description: Execute FLC transformations with the CLI and check semantic outputs
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Test an FLC mapping
+
+Use synthetic input. Distinguish CLI rendering, local profile validation and checks against an authorized host. An external terminology check needs its own evidence.
 
 Use the installed executable or replace `flc` below with `dotnet /path/to/Microsoft.Health.Fhir.Liquid.Converter.Tool.dll`. Check `convert --help` for the exact flags supported by that build. Place output under an existing directory.
 

@@ -2,12 +2,15 @@
 
 ## Build the local candidate
 
-Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine 9277dd8](https://github.com/servicewell/flc-engine/commit/9277dd873db891f520b647ab6191ab5a44d065e7). This revision produces Servicewell.FLC.Cli 1.0.0 with Servicewell.FLC.Engine 1.0.0 embedded. The VSIX uses the existing Microsoft.Health.Fhir.Liquid.Converter.Tool entry point. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
+Use a fresh checkout, Node 24, npm, PowerShell 7.4+, .NET 10 SDK and a clean checkout of [FLC Engine d0928f1](https://github.com/servicewell/flc-engine/commit/d0928f162766994077c0ab2ba3b01bae846c12f5). This revision produces Servicewell.FLC.Cli 1.0.0 with Servicewell.FLC.Engine 1.0.0 embedded. The VSIX uses the existing Microsoft.Health.Fhir.Liquid.Converter.Tool entry point. The old .NET 8 setup commands now exit with a migration message. The build refuses to replace an existing `client/engine` directory.
+
+For a reproducible local review, use two clean checkouts at the same commit, with the same OS, timezone, Git line endings, dependency locks and toolchain. Set the VSCE timestamp from the committed source in each shell. Use the same clean Engine checkout and separate fresh output directories. Compare the resulting SHA-256 values before installation.
 
 From FHIR-Converter run the following PowerShell commands.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+$env:SOURCE_DATE_EPOCH = git log -1 --format=%ct
 $PSNativeCommandUseErrorActionPreference = $true
 foreach ($dir in '.', 'client', 'server') { npm ci --prefix $dir --ignore-scripts --no-audit }
 npm run audit:runtime

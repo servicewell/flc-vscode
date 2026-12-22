@@ -4,7 +4,6 @@
 	"description": "Language client for FHIR Liquid Converter",
 	"version": "1.5.0",
 	"license": "Apache-2.0",
-	"preview": true,
 	"repository": {
 	  "type": "git",
 	  "url": "https://servicewell.visualstudio.com/swts/_git/vscode-fhir-liquid-converter"

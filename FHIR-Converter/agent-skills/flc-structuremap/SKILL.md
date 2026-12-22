@@ -4,10 +4,12 @@ description: Author or troubleshoot the FLC StructureMap and Library that bind a
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Bind a mapping to an IG
+
+The StructureMap describes a binding to a Liquid template. This workflow does not compile or execute FHIR Mapping Language (FML).
 
 1. Determine the actual FLC profile and extension canonicals from the version of the base IG the project uses. Use its `FLCStructureMap` and `FLCLibrary` definitions. Look at a working StructureMap from the same release before creating an instance.
 2. Give the map a stable `url` and an explicit `version`. Declare source and target structures, the source input `msg`, and the Liquid rule target. Place `FhirLiquidMap` on `StructureMap.group.rule.target`. Set `flcPackage` to the package ID, `flcPackageVersion` to the package version and `liquidTemplate` to the case-exact filename with `.liquid`. Use `flcLibrary` with the intended Library canonical and version when multiple Libraries could supply templates.

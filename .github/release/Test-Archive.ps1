@@ -45,7 +45,7 @@ function Assert-Bytes([string] $Name, [string] $Source) {
 }
 
 $tool = 'Microsoft.Health.Fhir.Liquid.Converter.Tool'
-if ((git -C $EngineRoot rev-parse HEAD) -cne '9277dd873db891f520b647ab6191ab5a44d065e7' -or
+if ((git -C $EngineRoot rev-parse HEAD) -cne 'd0928f162766994077c0ab2ba3b01bae846c12f5' -or
     (git -C $EngineRoot status --porcelain)) { throw 'Unexpected Engine source' }
 Assert-Graph cli "$EngineRoot/src/$tool/obj/project.assets.json"
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
@@ -57,6 +57,10 @@ try {
     $metadata = ([xml](Read-Entry 'extension.vsixmanifest')).PackageManifest.Metadata
     $identity = $metadata.Identity
     $package = Read-Entry 'extension/package.json' | ConvertFrom-Json
+    $client = Read-Entry 'extension/client/package.json' | ConvertFrom-Json
+    if ($package.preview -or $client.preview -or $metadata.GalleryFlags -match '\bPreview\b') {
+        throw 'Unexpected Preview designation in the stable VSIX'
+    }
     if ($identity.Id -cne 'vscode-fhir-liquid-converter' -or $identity.Publisher -cne 'servicewell' -or
         $identity.Version -cne '1.5.0' -or $identity.TargetPlatform -or
         $metadata.Properties.Property.Id -ccontains 'Microsoft.VisualStudio.Code.PreRelease' -or
@@ -80,7 +84,7 @@ try {
     $skills = 'extension/agent-skills'
     $lockPath = 'FHIR-Converter/skills.lock.json'
     $lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json -AsHashtable
-    if ($lock.repo -cne 'servicewell/flc-mcp' -or $lock.commit -cne '6adccce94b45487f9dd5998342f472e299f0da3b' -or
+    if ($lock.repo -cne 'servicewell/flc-mcp' -or $lock.commit -cne '711e1a7fe79974be671ec1ce8839cc07d87cc053' -or
         $lock.files.Count -ne 8) { throw 'Unreviewed Skills revision' }
     foreach ($path in $lock.files.Keys) {
         $stream = $zip.GetEntry("$skills/$path").Open()
@@ -89,7 +93,7 @@ try {
         } finally { $stream.Dispose() }
         if ($path.EndsWith('/SKILL.md')) {
             $text = Read-Entry "$skills/$path"
-            if ($text -cnotmatch '(?m)^  version: "1\.0\.1"\r?$' -or $text -cnotmatch '(?m)^license: Apache-2.0\r?$') {
+            if ($text -cnotmatch '(?m)^  version: "1\.0\.2"\r?$' -or $text -cnotmatch '(?m)^license: Apache-2.0\r?$') {
                 throw 'Unexpected Skill version or license'
             }
         }

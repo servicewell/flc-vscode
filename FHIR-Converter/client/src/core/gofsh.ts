@@ -93,7 +93,7 @@ export async function probeGoFsh(tool: GoFsh, canLaunch = async () => true): Pro
 	});
 }
 
-export async function generateExample(tool: GoFsh, json: string, link: DataFshLink,
+export async function convertResource(tool: GoFsh, json: string,
 	canLaunch = async () => true): Promise<string> {
 	const data = json.replace(/^\uFEFF/, '');
 	if (typeof JSON.parse(data)?.resourceType !== 'string') throw new Error('Expected a FHIR resource');
@@ -109,14 +109,21 @@ export async function generateExample(tool: GoFsh, json: string, link: DataFshLi
 		const files = (await fs.readdir(folder, { withFileTypes: true })).filter(f => f.name.endsWith('.fsh'));
 		if (files.length !== 1 || !files[0].isFile()) throw new Error('Expected one FSH file');
 		const fsh = await fs.readFile(path.join(folder, files[0].name), 'utf8');
-		const usage = /^Usage:[ \t]*#example[ \t]*$/m;
-		if (!usage.test(fsh)) throw new Error('Expected an example');
-		const metadata = [
-			link.title && 'Title: ' + JSON.stringify(link.title),
-			link.description && 'Description: ' + JSON.stringify(link.description)
-		].filter(Boolean);
-		return fsh.replace(usage, match => [...metadata, match].join('\n'));
+		if (!fsh.trim()) throw new Error('Empty GoFSH output');
+		return fsh;
 	});
+}
+
+export async function generateExample(tool: GoFsh, json: string, link: DataFshLink,
+	canLaunch = async () => true): Promise<string> {
+	const fsh = await convertResource(tool, json, canLaunch);
+	const usage = /^Usage:[ \t]*#example[ \t]*$/m;
+	if (!usage.test(fsh)) throw new Error('Expected an example');
+	const metadata = [
+		link.title && 'Title: ' + JSON.stringify(link.title),
+		link.description && 'Description: ' + JSON.stringify(link.description)
+	].filter(Boolean);
+	return fsh.replace(usage, match => [...metadata, match].join('\n'));
 }
 
 export function examplePath(root: string, folder: string, output: string) {
@@ -137,6 +144,13 @@ export function exampleRevision(file: string): string | null {
 export async function saveExample(root: string, file: string, content: string,
 	expected = exampleRevision(file), stillCurrent = () => true, project = captureProject(root)) {
 	const target = examplePath(root, '', file);
+	return saveProjectFile(root, target, content, expected, stillCurrent, project);
+}
+
+// Use the same guarded write for the review copy, original resource and mapping.
+export async function saveProjectFile(root: string, target: string, content: string | Buffer,
+	expected: string | null, stillCurrent: () => boolean, project: ReturnType<typeof captureProject>) {
+	if (!inside(root, target)) throw new Error('Invalid project path');
 	const parent = await outputDirectory(root, path.dirname(target), project, () => {
 		if (!stillCurrent()) throw new Error('Example generation changed');
 	});
@@ -145,7 +159,7 @@ export async function saveExample(root: string, file: string, content: string,
 	try {
 		if (!stillCurrent()) return false;
 		parent.check();
-		// Open exclusively. Verify both the parent and the opened file before writing any FSH.
+		// Open exclusively. Verify both the parent and the opened file before writing.
 		const fd = openSync(pending, 'wx', 0o600);
 		let staged: import('node:fs').BigIntStats | undefined;
 		const sameFile = () => {

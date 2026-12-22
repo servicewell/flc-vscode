@@ -1,10 +1,8 @@
-> ### ⚠️ **Notice**  
-> This is a **Service Well AB maintained fork** of the [original Microsoft FHIR Converter VS Code Extension](https://github.com/microsoft/vscode-azurehealthcareapis-tools).  
-> All modifications in this repository are made by **Service Well AB** and are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).  
-> This fork includes additional functionality and tools that may not be compatible with the upstream version.  
-> For questions, contributions, or support, please contact us via GitHub or reach out directly to Service Well AB.
+# FLC for VS Code security
 
-<br/>
+Report suspected vulnerabilities privately to Service Well AB at **security@servicewell.se**. Do not post details, clinical data, credentials or sensitive logs in public issues. Use synthetic reproductions. Check Workspace Trust, custom runtime paths and external tool permissions before running a mapping.
+
+Service Well AB maintains this extension under Apache-2.0. The original Microsoft components retain their MIT license. The upstream policy below applies to Microsoft products.
 
 <!-- BEGIN MICROSOFT SECURITY.MD V0.0.5 BLOCK -->
 

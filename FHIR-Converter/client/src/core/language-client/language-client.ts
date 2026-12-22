@@ -39,7 +39,7 @@ export function createLanguageClient(context: vscode.ExtensionContext) {
 	// Create the language client.
 	return new LanguageClient(
 		'vscode-fhir-liquid-converter.languageServer',
-		'FHIR Converter Language Server',
+		'FLC Language Server',
 		serverOptions,
 		clientOptions
 	);

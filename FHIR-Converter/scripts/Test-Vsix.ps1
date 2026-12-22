@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)] [string] $EngineRoot, [Parameter(Mandatory)] [string] $Output)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$revision = '9277dd873db891f520b647ab6191ab5a44d065e7'
+$revision = 'd0928f162766994077c0ab2ba3b01bae846c12f5'
 $engine = (Resolve-Path -LiteralPath $EngineRoot).Path
 if ((git -C $engine rev-parse HEAD) -ne $revision -or (git -C $engine status --porcelain)) {
     throw "Use a clean Engine checkout at $revision"
@@ -30,7 +30,9 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($Output)
     try {
         if ($zip.Entries.FullName -match '\.wasm$|/(gofsh|sql[.-](js|wasm)|fsh-sushi)(/|\.|$)') { throw 'Unexpected FSH runtime or WASM' }
-        if ((Get-FileHash assets/servicewell_logo_small.png).Hash -ne '29BC7CF335A7BBFA56913C3FB4F743BF5AC353689BD6328B0E04ECF91E00C3C2') {
+        # Check both the approved original and the square canvas with 22/23 transparent rows.
+        if ((Get-FileHash scripts/servicewell-logo-original.png).Hash -ne '29BC7CF335A7BBFA56913C3FB4F743BF5AC353689BD6328B0E04ECF91E00C3C2' -or
+            (Get-FileHash assets/servicewell_logo_small.png).Hash -ne 'F8C45F6F0890C4D53A4EA0B1231C070D171FA9088AAA607296DB64CD96FF7A1C') {
             throw 'Review approval for the changed Service Well logo'
         }
         foreach ($entry in 'extension/client/out/extension.bundle.js', 'extension/server/out/server.bundle.js') {

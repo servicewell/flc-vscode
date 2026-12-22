@@ -1,10 +1,10 @@
 ---
 name: flc-project-setup
-description: Initialize or orient a FHIR Liquid Converter (FLC) transformation project. Use when choosing the source format, configuring metadata.json, locating the converter, or setting up an FLC implementation guide.
+description: Initialize or orient an FLC transformation project. Use when choosing the source format, configuring metadata.json, locating the converter, or setting up an FLC implementation guide.
 license: Apache-2.0
 metadata:
   author: Service Well AB
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Set up an FLC project

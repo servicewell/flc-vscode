@@ -42,12 +42,12 @@ export class SettingManager {
 			const raw = fs.readFileSync(configFilePath, "utf-8");
 			const obj = load(raw);
 			if (obj === null || typeof obj !== "object") {
-				vscode.window.showWarningMessage("FHIR Liquid Converter: flc-config.yaml could not be parsed; using defaults.");
+				vscode.window.showWarningMessage('FLC could not parse flc-config.yaml. Using default settings.');
 				return;
 			}
 			return obj as ConfigSettings;
 		} catch {
-			vscode.window.showWarningMessage('FHIR Liquid Converter: failed to read flc-config.yaml. Using defaults.');
+			vscode.window.showWarningMessage('FLC could not read flc-config.yaml. Using default settings.');
 		}
 	}
 
@@ -107,7 +107,10 @@ export interface TerminolgyPackage{
 
 export interface DataFshLink {
 	input: string;
-	output: string;
+	/** Legacy FSH-only destination, relative to outputExamplesFolder. */
+	output?: string;
+	/** A shared basename for the original JSON and its review-only FSH. */
+	exampleName?: string;
 	title?: string;
 	description?: string;
 }
